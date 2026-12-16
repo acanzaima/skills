@@ -430,7 +430,7 @@ test('full refactored SFC requests once per mount, search, page and project chan
 test('full 11-step SFC compiles, filters injected data and provides the matching count', async () => {
   const source = codeBlock('examples/components/sfc-order.md', '# 11 步顺序示例')
   const markers = [
-    'defineOptions(', 'defineProps<', 'defineSlots<', 'defineModel<', 'inject(catalogKey)', 'defineEmits<',
+    'defineOptions(', 'defineProps<', 'defineEmits<', 'defineModel<', 'defineSlots<', 'inject(catalogKey)',
     'useFavoritesStore()', 'useLabels()', '= useFilter(catalog)', 'function select(', 'provide(countKey,',
     'defineExpose(', 'function useFilter(',
   ]

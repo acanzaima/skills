@@ -53,7 +53,7 @@ npx skills add acanzaima/skills --skill vue3-engineering-best-practices
 
 1. 安装新版本，确认客户端能识别新名称。更新项目规则、提示词和自动化中的显式调用。使用安装锁文件时，通过原有工具刷新并复核变更。
 2. 自定义深链接从[技能入口](skills/vue3-engineering-best-practices/SKILL.md)重新定位。参考资料已按领域分组，原 Store 文档移至 `reference/state/pinia-best-practices.md`，重构示例移至 `examples/components/sfc-refactor.md`。
-3. 确认新技能生效后，通过原安装渠道停用旧副本，避免重复加载。常规 SFC 仍采用 11 步。第 7 步获取环境与实例依赖，第 8 步组织功能调用、顶层模板事件处理器和跨功能协调。提取功能文件后保留调用位置。无需迁移业务代码。需要旧版时可查阅 [1.3.0 对应提交](https://github.com/acanzaima/skills/tree/69897aef0d8779a181f69b53d694a405224cb7b2)。
+3. 确认新技能生效后，通过原安装渠道停用旧副本，避免重复加载。常规 SFC 仍采用 11 步，顶部编译宏（第 1–4 步）连续排在 `inject` 之前；第 7 步获取环境与实例依赖，第 8 步组织功能调用、顶层模板事件处理器和跨功能协调。提取功能文件后保留调用位置。无需迁移业务代码。需要旧版时可查阅 [1.3.0 对应提交](https://github.com/acanzaima/skills/tree/69897aef0d8779a181f69b53d694a405224cb7b2)。
 
 ## 调用示例
 

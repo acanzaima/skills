@@ -11,11 +11,12 @@ import { useLabels } from '@/composables/useLabels'
 
 defineOptions({ name: 'CatalogPicker' })
 const props = defineProps<{ favoritesOnly?: boolean }>()
-defineSlots<{ default?: () => unknown }>()
+const emit = defineEmits<{ select: [id: string] }>()
 const selected = defineModel<string>({ required: true })
+defineSlots<{ default?: () => unknown }>()
+
 const catalog = inject(catalogKey)
 if (!catalog) throw new Error('Catalog provider is required')
-const emit = defineEmits<{ select: [id: string] }>()
 
 const favorites = useFavoritesStore()
 const { searchLabel } = useLabels()

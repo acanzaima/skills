@@ -53,7 +53,7 @@ Version 2.0.0 renames `vue-composition-api-best-practices` to `vue3-engineering-
 
 1. Install the new version and check that your client recognizes it. Update project rules, prompts and automation. Refresh any skill lockfile through the original installer and review the changes.
 2. Update deep links from the [skill entry](skills/vue3-engineering-best-practices/SKILL.md). References are grouped by topic. The store guide moved to `reference/state/pinia-best-practices.md` and the refactor example to `examples/components/sfc-refactor.md`.
-3. After verifying the new skill, disable the previous copy through its installer to avoid duplicate loading. Regular SFCs keep the 11 steps. Step 7 obtains environment and instance dependencies. Step 8 groups feature calls, top-level template event handlers and coordination. Feature calls stay there after extraction. Existing application directories need no migration. See the [1.3.0 revision](https://github.com/acanzaima/skills/tree/69897aef0d8779a181f69b53d694a405224cb7b2) for the previous layout.
+3. After verifying the new skill, disable the previous copy through its installer to avoid duplicate loading. Regular SFCs keep the 11 steps, with top-level compiler macros (steps 1–4) grouped before `inject`. Step 7 obtains environment and instance dependencies. Step 8 groups feature calls, top-level template event handlers and coordination. Feature calls stay there after extraction. Existing application directories need no migration. See the [1.3.0 revision](https://github.com/acanzaima/skills/tree/69897aef0d8779a181f69b53d694a405224cb7b2) for the previous layout.
 
 ## Example prompts
 

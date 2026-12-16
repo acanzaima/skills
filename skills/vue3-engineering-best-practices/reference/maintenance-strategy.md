@@ -33,7 +33,7 @@
 | ref 被当普通值运算 | [vue/no-ref-as-operand](https://eslint.vuejs.org/rules/no-ref-as-operand.html) |
 | 修改 props | [vue/no-mutating-props](https://eslint.vuejs.org/rules/no-mutating-props.html) |
 | 模块私有路径、共享层反向依赖 | 复用已有的路径限制和依赖图工具，按[依赖方向](architecture/dependency-direction.md#移动文件的验证顺序)验证允许与禁止的导入 |
-| 宏排序 | `vue/define-macros-order`，只在项目已采用相应约定时配置 |
+| 宏排序 | `vue/define-macros-order`（可配 `order: ['defineOptions', 'defineProps', 'defineEmits', 'defineModel', 'defineSlots']`），只在项目已采用相应约定时配置 |
 | 异步竞态与销毁 | 可控 Promise、真实 effectScope/组件宿主的行为断言 |
 
 Nuxt 等框架项目遵循实际版本的目录、自动导入、数据获取与 SSR 状态机制；遵循[项目布局](architecture/project-structure.md)中的适配原则。框架数据获取已经负责缓存/水合时，不再叠加一套独立初始化请求。
@@ -74,7 +74,7 @@ Golden cases 不是完整自动化测试，而是回归验证样例。每个 cas
 
 ## 版本策略
 
-2.0.0 更改技能安装标识并增加项目、模块、页面和组件的工程规范。沿用 11 步框架。第 7 步获取环境与实例依赖，第 8 步按职责组织功能和协调。提取文件本身不再改变调用步骤。升级技能不要求迁移已有项目目录。
+2.0.0 更改技能安装标识并增加项目、模块、页面和组件的工程规范。沿用 11 步框架，顶部编译宏（第 1–4 步）连续排在 `inject` 之前；第 7 步获取环境与实例依赖，第 8 步按职责组织功能和协调。提取文件本身不再改变调用步骤。升级技能不要求迁移已有项目目录。
 
 | 类型 | 使用场景 |
 |------|----------|
