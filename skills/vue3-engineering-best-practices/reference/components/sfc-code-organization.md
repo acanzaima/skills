@@ -59,7 +59,7 @@ import 和类型声明在前（局部常量放第 8 步，需要导出的常量�
 
 重排前画出初始化依赖。例如 `useRows` 同步执行 `watch(..., { immediate: true })`，回调读取分页状态，就必须先初始化分页。函数声明提升不能让闭包中的 `const` 提前初始化。即使环境依赖也要等其输入就绪。不要把初始化移到 mounted 或改成延迟 watcher 来满足排序。顶层 await、注册 hook 的先后和 provide 时点同样优先。说明偏离发生在哪里以及保护了什么行为。
 
-顶部宏排序可由 `vue/define-macros-order`（如 `order: ['defineOptions', 'defineProps', 'defineEmits', 'defineModel', 'defineSlots']`）验证。运行时次序、功能边界和是否符合豁免条件需要评审。参考[自动检查边界](../maintenance-strategy.md#自动检查的边界)。
+顶部宏排序可由 `vue/define-macros-order`（如 `order: ['defineOptions', 'defineProps', 'defineEmits', 'defineModel', 'defineSlots']`）验证。运行时次序、功能边界和是否符合豁免条件需要评审。参考[自动检查边界](../engineering/testing-strategy.md#自动检查的边界)。
 
 ## 模板和样式
 
@@ -68,7 +68,7 @@ import 和类型声明在前（局部常量放第 8 步，需要导出的常量�
 
 ## 按需对照
 
-[完整 11 步示例](../../examples/components/sfc-order.md)演示相对顺序。[重构前后](../../examples/components/sfc-refactor.md)用于检查拆分是否改变行为。简单组件参见[计数器](../../examples/golden/simple-clean-component.input.vue)。示例中的依赖和命名不构成额外要求。
+[完整 11 步示例](../../examples/components/sfc-order.md)演示相对顺序。[重构前后](../../examples/components/sfc-refactor.md)用于检查拆分是否改变行为。简单组件参见[简单组件对照](../../examples/components/sfc-order.md#简单组件对照)。示例中的依赖和命名不构成额外要求。
 
 ## 评审示例
 

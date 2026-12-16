@@ -84,11 +84,11 @@ metadata:
 | 状态与响应性 | 新建 Store、内部顺序与组件外访问 | [Pinia 风格与实例归属](reference/state/pinia-best-practices.md) |
 | 状态与响应性 | watcher 时序、卸载、SSR 和请求并发 | [副作用与异步任务](reference/reactivity/watchers-and-lifecycle.md)、[任务失效示例](examples/composables/task-lifetime.md) |
 | 状态与响应性 | 页面慢、浅层响应式与动态组件选型 | [响应性与性能](reference/reactivity/reactivity-performance.md) |
-| 工程与维护 | 类型、接口、DTO 与运行时校验 | [TypeScript 实践](reference/engineering/typescript-practices.md) |
-| 工程与维护 | 查询、写入、超时、取消与错误展示 | [异步与错误处理](reference/engineering/async-and-error-handling.md) |
-| 工程与维护 | 按变更风险选择验证方法 | [测试策略](reference/engineering/testing-strategy.md) |
-| 工程与维护 | Vue 3.3–3.5 API 下限与补丁差异 | [版本兼容性](reference/engineering/version-compatibility.md) |
-| 工程与维护 | 回归评测与维护发布 | [Golden 回归用例](examples/golden/README.md)、[维护与更新策略](reference/maintenance-strategy.md) |
+| 工程 | 类型、接口、DTO 与运行时校验 | [TypeScript 实践](reference/engineering/typescript-practices.md) |
+| 工程 | 查询、写入、超时、取消与错误展示 | [异步与错误处理](reference/engineering/async-and-error-handling.md) |
+| 工程 | 按变更风险选择验证方法与 lint 边界 | [测试策略](reference/engineering/testing-strategy.md) |
+| 工程 | Vue 3.3–3.5 API 下限与补丁差异 | [版本兼容性](reference/engineering/version-compatibility.md) |
+| 工程 | 模板 XSS、SSR 序列化、外部脚本与存储安全 | [安全边界](reference/engineering/security-boundaries.md) |
 
 ## 关键约束
 
@@ -102,7 +102,7 @@ metadata:
 - [ ] 对相同职责和使用范围，能否根据同一规则推导出相同的路径、命名和主要导出？确认公开入口与依赖方向。检查旧导入、路由、自动发现、类型出口和循环依赖。
 - [ ] 页面和子组件的状态有明确所有者，事件、插槽、URL、请求及错误处理契约可验证。
 - [ ] 常规 SFC 按实际存在的 11 步检查相对顺序。说明必要偏离，校验简单组件豁免条件。
-- [ ] 在目标项目使用已有检查命令，标明未执行项。技能源仓库的 `npm test` 仅用于维护技能。
+- [ ] 在目标项目使用已有检查命令，标明未执行项。
 - [ ] 按项目配置运行类型检查、lint 和相关测试。涉及异步状态时覆盖竞态与清理。
 - [ ] 对比请求次数、初始化时序、组件卸载或停用后的行为。将有意修复的缺陷与等价重构分开说明。
 - [ ] 仅沿用适用的项目封装，局部修复不附带整文件重排。

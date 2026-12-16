@@ -249,4 +249,4 @@ it('tracks the network only while mounted', () => {
 | 作用域隔离 | 对 watcher 和 onScopeDispose 验证 stop 后的可观察行为。不要假设仍被持有的 computed 冻结。 |
 | 组件生命周期与注入 | 含 `onMounted`、`onUnmounted` 或组件注入依赖时，用测试宿主组件调用 composable，提供所需依赖并实际 mount/unmount；独立 `effectScope` 不创建组件实例，也不触发这些钩子 |
 
-遵循项目已有测试发现规则，无约定时 `useNetwork.spec.ts` 紧邻 `useNetwork.ts`。DOM 用例需要浏览器或已配置 DOM 环境。技能维护者参见[验证说明](../maintenance-strategy.md#发布前检查清单)。
+遵循项目已有测试发现规则，无约定时 `useNetwork.spec.ts` 紧邻 `useNetwork.ts`。DOM 用例需要浏览器或已配置 DOM 环境。

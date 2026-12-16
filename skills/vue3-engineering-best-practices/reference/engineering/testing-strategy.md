@@ -1,6 +1,6 @@
 # 按变更风险选择验证
 
-先查目标项目已有的脚本、测试目录和真实入口。只运行相关检查。不要把维护技能源仓库的 npm 命令直接套到消费项目。没有自动化环境时列出可复现的手工步骤和未执行项。
+先查目标项目已有的脚本、测试目录和真实入口。只运行相关检查。没有自动化环境时列出可复现的手工步骤和未执行项。
 
 | 改动 | 最小有效验证 | 关键断言 |
 |---|---|---|
@@ -22,3 +22,18 @@
 - 只请求评审时标明检查过的事实、尚未验证的假设和最小复现步骤。实现任务结束时汇报执行过的命令、结果、未运行的检查和影响范围。
 
 可复用的测试写法见[组合式函数测试](../composables/composable-design-patterns.md#9-测试-composable)。
+
+## 自动检查的边界
+
+按项目的 eslint-plugin-vue 版本核对规则支持；lint 提供部分静态防护，不证明竞态、SSR 隔离或请求次数正确。
+
+| 风险 | 可用规则/验证 |
+|---|---|
+| props 响应式丢失 | [vue/no-setup-props-reactivity-loss](https://eslint.vuejs.org/rules/no-setup-props-reactivity-loss.html)；同时用目标 SFC 编译器验证 3.5 解构 |
+| ref 被当普通值运算 | [vue/no-ref-as-operand](https://eslint.vuejs.org/rules/no-ref-as-operand.html) |
+| 修改 props | [vue/no-mutating-props](https://eslint.vuejs.org/rules/no-mutating-props.html) |
+| 模块私有路径、共享层反向依赖 | 复用已有的路径限制和依赖图工具，按[依赖方向](../architecture/dependency-direction.md#移动文件的验证顺序)验证允许与禁止的导入 |
+| 宏排序 | `vue/define-macros-order`（可配 `order: ['defineOptions', 'defineProps', 'defineEmits', 'defineModel', 'defineSlots']`），只在项目已采用相应约定时配置 |
+| 异步竞态与销毁 | 可控 Promise、真实 effectScope/组件宿主的行为断言 |
+
+Nuxt 等框架项目遵循实际版本的目录、自动导入、数据获取与 SSR 状态机制；遵循[项目布局](../architecture/project-structure.md)中的适配原则。框架数据获取已经负责缓存/水合时，不再叠加一套独立初始化请求。

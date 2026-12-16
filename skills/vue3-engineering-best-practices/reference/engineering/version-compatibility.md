@@ -1,6 +1,6 @@
 # Vue 版本与补丁差异
 
-稳定测试基线为 Vue 和 @vue/compiler-sfc **3.5.47**。API 下限、目标项目安装版本、库承诺的最低运行时、技能自身测试版本是四个不同的问题。核对时间及预发布渠道见[维护记录](../maintenance-strategy.md#版本核对记录)。
+稳定测试基线为 Vue 和 @vue/compiler-sfc **3.5.47**。API 下限、目标项目安装版本和库承诺的最低运行时是三个不同的问题。不默认套用 Vue 3.6 RC / Vapor 等预发布特性，仅在目标项目已采用时查对应 release。
 
 ## 先判断谁执行这段代码
 
@@ -20,6 +20,7 @@
 | 静态模板引用类型 | Vue 3.5+ 与 @vue/language-tools 2.1+，旧项目或推断失败时用显式类型。见[模板引用](../components/script-setup-best-practices.md#模板引用)。 |
 | 注入与应用级清理 | `app.runWithContext` 自 3.3 起仅在同步回调中提供注入上下文。3.5+ 可用 `app.onUnmount`，低版本提供显式销毁。见[组件外上下文](../state/pinia-best-practices.md#组件外-inject-与应用上下文)。 |
 | 作用域与 ID | `onScopeDispose(fn, true)` 自 3.5 起支持抑制无作用域警告，仍需实际归属。多应用使用 `useId` 时可用 `app.config.idPrefix` 区分前缀。 |
+| Pinia 4 生态约束 | Pinia 4.1+（ESM 导出）peer 要求 Vue `^3.5.11`、`@vue/devtools-api ^8.2.1`（TypeScript 可选 peer `>=5.6.0`）。Vue 3.3/3.4 项目沿用兼容的 Pinia 版本，不直接升级 Pinia 4；并核对 lockfile、编译器与 SSR renderer 兼容性。 |
 
 ## 需要回归的补丁差异
 

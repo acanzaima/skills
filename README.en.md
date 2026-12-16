@@ -67,4 +67,4 @@ Use vue3-engineering-best-practices to review this diff for module dependencies,
 
 ## Maintenance
 
-Run `npm ci --ignore-scripts` and `npm test` in the repository root. Checks cover documentation, links, Golden pairs and the imports, declaration order, types, compilation and behavior of selected examples. Evaluate agent outputs separately with the [case checklists](skills/vue3-engineering-best-practices/examples/golden/README.md).
+Run `npm ci --ignore-scripts` and `npm test` in the repository root. Checks cover documentation, links, Golden pairs and the imports, declaration order, types, compilation and behavior of selected examples. Evaluate agent outputs separately with the [case checklists](evals/vue3-engineering-best-practices/README.md); see [maintenance strategy](docs/maintaining.md) for release and update procedures.

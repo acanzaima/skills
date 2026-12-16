@@ -67,4 +67,4 @@ npx skills add acanzaima/skills --skill vue3-engineering-best-practices
 
 ## 维护
 
-仓库根目录执行 `npm ci --ignore-scripts` 和 `npm test`。自动检查涵盖文档、内链、用例配对，以及选定示例的导入路径、声明顺序、类型、编译和行为。Agent 输出按[评审用例](skills/vue3-engineering-best-practices/examples/golden/README.md)单独评测。
+仓库根目录执行 `npm ci --ignore-scripts` 和 `npm test`。自动检查涵盖文档、内链、用例配对，以及选定示例的导入路径、声明顺序、类型、编译和行为。Agent 输出按[评审用例](evals/vue3-engineering-best-practices/README.md)单独评测，发布与版本维护流程见[维护策略](docs/maintaining.md)。

@@ -59,4 +59,39 @@ function useFilter(source: Readonly<{ value: readonly { id: string, name: string
 
 `useLabels` 取得环境文案，`useFilter` 承担当前筛选功能。模板的顶层处理器 `select` 与功能调用都在第 8 步，`reset` 的实现跟随第 11 步的 `useFilter`。筛选的必需输入 `catalog` 显式传入，局部实现可以闭包读取已初始化的 props 和 Store。
 
-没有上述依赖的常规列表，参见[分页、列表与选择的前后对照](../components/sfc-refactor.md)。极简组件参见[计数器](../golden/simple-clean-component.input.vue)。
+没有上述依赖的常规列表，参见[分页、列表与选择的前后对照](../components/sfc-refactor.md)。极简组件可直接内联，不必套用 11 步分组：
+
+## 简单组件对照
+
+职责单一、接口和实现连续可读、没有独立副作用或跨功能编排时，直接平铺即可，不添加区块注释或 `useXxx` 包装。
+
+```vue
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+
+const props = defineProps<{
+  label: string
+  count: number
+}>()
+
+const emit = defineEmits<{
+  confirm: [value: number]
+}>()
+
+const step = ref(1)
+const doubleCount = computed(() => props.count * 2)
+
+function confirm() {
+  emit('confirm', props.count + step.value)
+}
+</script>
+
+<template>
+  <section>
+    <h3>{{ label }}</h3>
+    <p>{{ doubleCount }}</p>
+    <button type="button" @click="step++">+</button>
+    <button type="button" @click="confirm">Confirm</button>
+  </section>
+</template>
+```

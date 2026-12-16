@@ -129,8 +129,8 @@ function walkFiles(dir, predicate) {
   return files
 }
 
-function checkGoldenCases(skillPath) {
-  const directory = path.join(skillPath, 'examples', 'golden')
+function checkGoldenCases(skillName) {
+  const directory = path.join(root, 'evals', skillName)
   if (!existsSync(directory)) return
 
   const index = path.join(directory, 'README.md')
@@ -163,8 +163,6 @@ function checkReferenceIndex(skillPath) {
   const linked = new Set(
     findMarkdownLinks(readText(index)).map(target => path.resolve(baseDir, target.split('#')[0]))
   )
-  const goldenDir = path.join(skillPath, 'examples', 'golden')
-  const goldenIndex = path.join(goldenDir, 'README.md')
   const expected = []
 
   for (const dir of ['reference', 'examples']) {
@@ -172,7 +170,6 @@ function checkReferenceIndex(skillPath) {
     if (!existsSync(full)) continue
     for (const file of walkFiles(full, f => f.endsWith('.md'))) {
       if (file === index) continue
-      if (file.startsWith(goldenDir + path.sep) && file !== goldenIndex) continue
       expected.push(file)
     }
   }
@@ -219,7 +216,7 @@ if (!existsSync(skillsDir)) {
       fail(`${path.relative(root, skillFile)} name does not match directory: ${frontmatter.name}`)
     }
 
-    checkGoldenCases(skillPath)
+    checkGoldenCases(skillName)
     checkReferenceIndex(skillPath)
 
     for (const markdownFile of walkFiles(skillPath, (file) => file.endsWith('.md'))) {
@@ -255,6 +252,14 @@ for (const readme of ['README.md', 'README.en.md']) {
   const file = path.join(root, readme)
   if (existsSync(file)) {
     checkLocalLinks(file)
+  }
+}
+
+for (const dir of ['docs', 'evals']) {
+  const full = path.join(root, dir)
+  if (!existsSync(full)) continue
+  for (const markdownFile of walkFiles(full, (file) => file.endsWith('.md'))) {
+    checkLocalLinks(markdownFile)
   }
 }
 

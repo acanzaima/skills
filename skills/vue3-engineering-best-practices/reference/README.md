@@ -46,30 +46,24 @@
 | [reactivity-performance.md](reactivity/reactivity-performance.md) | `ref`/`reactive`/`shallowRef`/`markRaw`/`computed(previous)` 选型、`effectScope`、异步组件懒加载与列表渲染成本 |
 | [watchers-and-lifecycle.md](reactivity/watchers-and-lifecycle.md) | `watch`/`watchEffect` 调度、资源清理归属、并发策略与 SSR/懒水合 |
 
-### engineering/ — TypeScript、异步、测试与版本兼容
+### engineering/ — TypeScript、异步、测试、安全与版本兼容
 
 | 文件 | 负责什么 |
 |---|---|
 | [typescript-practices.md](engineering/typescript-practices.md) | 类型放置位置、外部数据运行时校验、`exactOptionalPropertyTypes` 与严格检查边界 |
 | [async-and-error-handling.md](engineering/async-and-error-handling.md) | 请求适配/独立操作/状态所有者/UI 的异步职责分工、并发语义与失败清理 |
-| [testing-strategy.md](engineering/testing-strategy.md) | 按变更风险选择最小有效验证、关键断言与结构调整前后行为对照 |
-| [version-compatibility.md](engineering/version-compatibility.md) | Vue 3.3–3.5 API 下限、预编译库兼容性与 3.5.36–3.5.47 需回归的补丁差异 |
+| [testing-strategy.md](engineering/testing-strategy.md) | 按变更风险选择最小有效验证、结构调整对照与 `eslint-plugin-vue` 自动检查边界 |
+| [version-compatibility.md](engineering/version-compatibility.md) | Vue 3.3–3.5 API 下限、Pinia 4 生态约束、预编译库兼容性与 3.5.36–3.5.47 补丁差异 |
+| [security-boundaries.md](engineering/security-boundaries.md) | `v-html`/动态模板 XSS、外部脚本与 URL 校验、SSR 状态序列化与客户端存储安全边界 |
 
-### 技能维护
-
-| 文件 | 负责什么 |
-|---|---|
-| [maintenance-strategy.md](maintenance-strategy.md) | 技能维护与发布策略：更新节奏、版本快照、lint 边界、发布前清单、Golden 评测流程与安全边界 |
-
-## examples/ 可执行示例与评测用例
+## examples/ 可执行示例
 
 | 目录 / 文件 | 说明 |
 |---|---|
 | [examples/architecture/layouts.md](../examples/architecture/layouts.md) | 单模块、多模块懒加载路由、按实例注入请求客户端与组件库的完整目录和代码 |
 | [examples/architecture/placement.md](../examples/architecture/placement.md) | 同一 `useSelection` 逻辑随使用范围扩大时的文件归属对照 |
-| [examples/components/sfc-order.md](../examples/components/sfc-order.md) | 覆盖完整 11 步的 `CatalogPicker` 单文件组件示范 |
+| [examples/components/sfc-order.md](../examples/components/sfc-order.md) | 覆盖完整 11 步的 `CatalogPicker` 示范及简单组件豁免对照 |
 | [examples/components/sfc-refactor.md](../examples/components/sfc-refactor.md) | 从散乱 SFC 重构为局部 `useXxx` 编排与竞态保护的前后对照 |
 | [examples/composables/collection.md](../examples/composables/collection.md) | 调用方持有可写状态、composable 仅封装集合写入规则的示例 |
 | [examples/composables/manual-trigger.md](../examples/composables/manual-trigger.md) | 手动提交搜索与分页沿用已提交关键字的状态归属示例 |
 | [examples/composables/task-lifetime.md](../examples/composables/task-lifetime.md) | 异步联想请求的超时、引擎切换同步失效与作用域清理示例 |
-| [examples/golden/README.md](../examples/golden/README.md) | 29 组正/反回归评测用例索引与独立会话评分方式（仅供技能评测，非代码模板） |

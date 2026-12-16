@@ -105,9 +105,10 @@ test('distribution metadata, install commands and evaluation prompts agree with 
     assert.ok(text.includes(`/plugin install ${name}@${manifest.name}`), file)
     assert.ok(text.includes(`**${version}**`), file)
   }
-  for (const file of readdirSync(new URL('examples/golden/', root))) {
+  const evalsDir = new URL(`../../evals/${name}/`, root)
+  for (const file of readdirSync(evalsDir)) {
     if (!file.endsWith('.expected.md')) continue
-    const prompt = read('examples/golden/' + file).split('## Task Prompt')[1].split('## Expected Behavior Checklist')[0]
+    const prompt = readFileSync(new URL(file, evalsDir), 'utf8').split('## Task Prompt')[1].split('## Expected Behavior Checklist')[0]
     assert.ok(prompt.includes(name), file)
   }
 })
@@ -116,7 +117,7 @@ test('default examples use current file conventions, independent of legacy Golde
   const legacy = /@\/store\/modules\/|types\/injection-keys|components\/Chart\/src\/|\.\.\/useNetwork\b|\.\/search-api\b/
   for (const path of readdirSync(root, { recursive: true })) {
     const file = path.replaceAll('\\', '/')
-    if (!file.endsWith('.md') || file.startsWith('examples/golden/')) continue
+    if (!file.endsWith('.md')) continue
     for (const [, code] of read(file).matchAll(/^```(?:ts|typescript|vue)\r?\n([\s\S]*?)^```/gm)) {
       assert.doesNotMatch(code, legacy, file)
     }
@@ -732,6 +733,7 @@ test('vue-tsc checks the SFC examples and explicit undefined in a consuming temp
     ['useSelection.ts', 'examples/architecture/placement.md', '# 相同职责'],
     ['useCollection.ts', 'examples/composables/collection.md', '# 外部状态与操作'],
     ['Picker.vue', 'examples/components/sfc-order.md', '# 11 步顺序示例'],
+    ['SimpleCounter.vue', 'examples/components/sfc-order.md', '## 简单组件对照'],
     ['CounterField.vue', 'reference/components/script-setup-best-practices.md', '## defineModel 实现双向绑定'],
     ['FocusInput.vue', 'reference/components/script-setup-best-practices.md', '## 模板引用'],
     ['Content.vue', 'reference/components/component-api-design.md', '## 布尔转换与插槽回退'],
