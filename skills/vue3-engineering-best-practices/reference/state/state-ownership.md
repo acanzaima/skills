@@ -20,3 +20,39 @@
 - 派生结果优先计算。已有查询缓存时由它维护远端结果与失效，避免再完整复制到 Store。见[查询入口与键的位置](../architecture/file-conventions.md#遇到职责交叉时)。需要缓存副本或乐观更新时写清失效和合并策略。
 - 模块顶层的可写对象会跨调用保留。SSR 按请求、嵌入式组件按宿主实例隔离。资源跟随实际所有者释放，区分输入失效、停用、卸载和应用销毁。
 - 使用 Pinia 先查[实例归属与安装顺序](pinia-best-practices.md)。异步状态见[并发与错误处理](../engineering/async-and-error-handling.md)。
+
+## 表单草稿、脏状态与提交
+
+- **隔离草稿与权威源**。编辑已有记录时从权威数据（Props、查询缓存或 Store）拷贝出本地草稿，不直接原地修改外部对象。明确外部数据变化时的同步策略：切换记录 ID 时显式重置草稿与基准快照；后台轮询刷新不应静默覆盖用户尚未保存的编辑。
+- **脏状态由派生得出**。`isDirty` 优先比较当前草稿与基准快照，不在各个输入事件中手工维护布尔开关，避免改回原值或重置后状态失准。
+- **提交防重与失败保底**。提交属于[不能重复的写入](../engineering/async-and-error-handling.md#并发语义)：`submitting` 期间忽略重复点击，仅在服务端确认成功后推进基准快照并更新权威源；提交失败时保留用户草稿与明确错误提示，不清空输入。
+- **拆分与离开拦截**。多区块表单由最近公共上层（页面或表单容器）持有草稿、校验与提交，子表单组件通过明确接口或只读视图加动作交互。需要阻止误离开时，在页面入口用 `onBeforeRouteLeave` 读取 `isDirty`，参见[路由守卫](../architecture/page-organization.md#路由参数同步与导航守卫)。
+
+```ts
+import { computed, ref, shallowRef, type Ref } from 'vue'
+
+export function useDraft<T>(initial: T, isEqual: (a: T, b: T) => boolean, clone: (value: T) => T) {
+  const baseline = shallowRef<T>(clone(initial))
+  const draft = ref(clone(initial)) as Ref<T>
+  const submitting = ref(false)
+  const isDirty = computed(() => !isEqual(draft.value, baseline.value))
+
+  function reset(next: T = baseline.value) {
+    baseline.value = clone(next)
+    draft.value = clone(next)
+  }
+
+  async function submit(save: (value: T) => Promise<T | void>) {
+    if (submitting.value) return
+    submitting.value = true
+    try {
+      const saved = await save(clone(draft.value))
+      reset(saved === undefined ? draft.value : saved)
+    } finally {
+      submitting.value = false
+    }
+  }
+
+  return { draft, isDirty, submitting, reset, submit }
+}
+```

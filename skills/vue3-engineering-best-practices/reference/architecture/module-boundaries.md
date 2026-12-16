@@ -35,6 +35,6 @@ export { fetchItems } from './api/items'
 
 手写多模块路由时，默认由 `<模块根>/routes.ts` 维护本模块路由表，页面使用 [Vue Router 的动态导入](https://router.vuejs.org/guide/advanced/lazy-loading.html)。模块入口只公开具名路由表及其他必要契约。`src/app/router.ts` 从模块公开入口收集路由，不直接引用模块页面。路由表不反向导入应用 router 实例。
 
-单模块应用可在 `src/app/router.ts` 直接定义本模块路由。过渡期原有路由继续按原方式加载，新增模块通过公开入口注册。已有独立路由子入口、框架扫描或分包约束时保留原机制，检查入口依赖图和实际异步产物。见[多模块示例](../../examples/architecture/layouts.md#多模块应用)。
+单模块应用可在 `src/app/router.ts` 直接定义本模块路由。过渡期原有路由继续按原方式加载，新增模块通过公开入口注册。已有独立路由子入口、框架扫描或分包约束时保留原机制，检查入口依赖图和实际异步产物。URL 参数同步与导航守卫见[页面组织](page-organization.md#路由参数同步与导航守卫)，完整目录见[多模块示例](../../examples/architecture/layouts.md#多模块应用)。
 
 拆分后如果各部分始终一起改动、互相导入、只能转发或暴露大量内部状态，检查能否合并或将协调逻辑上移。复用前确认契约相同，外观相似但约束不同的实现允许独立演进。

@@ -1,6 +1,6 @@
 ---
 name: vue3-engineering-best-practices
-description: "Vue 3 工程最佳实践。Use for predictable project structure, module boundaries, file naming, component design and code review in Vue 3 + TypeScript. 适用于新建、修改、重构与评审项目目录、页面、SFC 和 composable。覆盖依赖方向、状态归属、Composition API、script setup、Pinia、响应式性能、SSR 与测试。常规 SFC 默认按 11 步组织和评审。"
+description: "Vue 3 工程最佳实践。Use for predictable project structure, module boundaries, file naming, component design, refactoring, and code review in Vue 3 + TypeScript (SPA, SSR, Nuxt, monorepo, component library). Covers Composition API, script setup, defineModel, Vue Router, Pinia, composables, form state, reactivity, effectScope, and testing. 适用于新建、修改、重构与评审项目目录、页面、SFC 和 composable。常规 SFC 默认按 11 步组织和评审。"
 license: MIT
 metadata:
   author: github.com/acanzaima
@@ -75,7 +75,7 @@ metadata:
 | `reference/architecture/` | [module-boundaries.md](reference/architecture/module-boundaries.md) | 何时建模块、划分步骤、公开入口（`index.ts`/`public.ts`）与模块懒加载路由 |
 | `reference/architecture/` | [dependency-direction.md](reference/architecture/dependency-direction.md) | 跨层与模块内依赖方向、请求客户端装配、消除反向依赖与移动文件验证顺序 |
 | `reference/architecture/` | [file-conventions.md](reference/architecture/file-conventions.md) | 文件职责默认路径、API/Service/Query/Util 交叉判断、命名规则与文件内部顺序 |
-| `reference/architecture/` | [page-organization.md](reference/architecture/page-organization.md) | 页面目录固定位置、页面入口编排职责与简单页面内联边界 |
+| `reference/architecture/` | [page-organization.md](reference/architecture/page-organization.md) | 页面目录固定位置、页面入口编排职责、简单页面内联边界、URL 参数同步与路由守卫 |
 | `reference/components/` | [component-design.md](reference/components/component-design.md) | 组件拆分判据、组件私有目录成组/提升规则与公开接口边界 |
 | `reference/components/` | [component-api-design.md](reference/components/component-api-design.md) | 组件公共 API 与组件库契约：布尔转换/插槽回退、受控与非受控、属性透传、浮层与发布验证 |
 | `reference/components/` | [script-setup-best-practices.md](reference/components/script-setup-best-practices.md) | props/emits、`defineModel`、插槽与泛型、props 响应式解构、`useTemplateRef`/`useId`、[Provide/Inject](reference/components/script-setup-best-practices.md#provideinject-与-typescript)、顶层 await |
@@ -84,7 +84,7 @@ metadata:
 | `reference/composables/` | [feature-extraction.md](reference/composables/feature-extraction.md) | 何时提取独立文件、提取步骤与 `MaybeRefOrGetter` 响应式输入失效模式 |
 | `reference/composables/` | [cross-feature-dependencies.md](reference/composables/cross-feature-dependencies.md) | 同级功能间传值、getter、回调、编排、provide 与事件总线的选择及初始化次序 |
 | `reference/composables/` | [composable-design-patterns.md](reference/composables/composable-design-patterns.md) | Composable 与纯函数/工厂/API 分工、4 种常见模式、参数/返回值/错误原则及 [Vitest 测试](reference/composables/composable-design-patterns.md#9-测试-composable) |
-| `reference/state/` | [state-ownership.md](reference/state/state-ownership.md) | 状态持有者决策表（派生/局部/父级/provide/路由/远端缓存/Store/持久化）与单一权威源 |
+| `reference/state/` | [state-ownership.md](reference/state/state-ownership.md) | 状态持有者决策表（派生/局部/父级/provide/路由/远端缓存/Store/持久化）、单一权威源与表单草稿/脏状态/提交 |
 | `reference/state/` | [pinia-best-practices.md](reference/state/pinia-best-practices.md) | Store 目录与内部顺序、Setup/Option 风格、组件外实例归属、插件安装时序与 `app.runWithContext` |
 | `reference/reactivity/` | [reactivity-performance.md](reference/reactivity/reactivity-performance.md) | `ref`/`reactive`/`shallowRef`/`markRaw`/`computed(previous)` 选型、`effectScope`、组件懒加载与列表渲染成本 |
 | `reference/reactivity/` | [watchers-and-lifecycle.md](reference/reactivity/watchers-and-lifecycle.md) | `watch`/`watchEffect` 调度、资源清理归属、并发策略与 SSR/懒水合 |

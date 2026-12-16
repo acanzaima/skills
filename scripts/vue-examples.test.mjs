@@ -12,7 +12,7 @@ import { renderToString } from 'vue/server-renderer'
 const root = new URL('../skills/vue3-engineering-best-practices/', import.meta.url)
 const read = file => readFileSync(new URL(file, root), 'utf8')
 const vueBindings = Object.fromEntries(
-  ['ref', 'computed', 'watch', 'watchEffect', 'shallowRef', 'onScopeDispose', 'toValue'].map(name => [name, vue[name]]),
+  ['ref', 'computed', 'watch', 'watchEffect', 'shallowRef', 'getCurrentScope', 'onScopeDispose', 'toValue'].map(name => [name, vue[name]]),
 )
 
 // Test the actual documentation code; project APIs are injected at the boundary.
@@ -246,12 +246,36 @@ test('getter search clears pending results, ignores stale errors and stops on di
   assert.deepEqual(state.results.value, ['current'])
 })
 
-test('parallel storage stays loading until success and failure both settle', async () => {
-  const first = deferred(), second = deferred()
-  const useStorage = exampleFunction('reference/composables/composable-design-patterns.md', '### 模式 4：异步资源', 'useLocalForage', {
-    localforage: { createInstance: () => ({ getItem: () => first.promise, setItem: () => second.promise }) },
-  })
-  const storage = useStorage('test')
+test('event bus unsubscribes on manual off and scope disposal, rejecting late subscriptions', () => {
+  const useEventBus = exampleFunction('reference/composables/composable-design-patterns.md', '### 模式 3：生命周期感知', 'useEventBus')
+  const listeners = new Map()
+  const bus = {
+    on(event, fn) { (listeners.get(event) ?? listeners.set(event, new Set()).get(event)).add(fn) },
+    off(event, fn) { listeners.get(event)?.delete(fn) },
+    emit(event, payload) { listeners.get(event)?.forEach(fn => fn(payload)) },
+  }
+  const seen = []
+  const scope = vue.effectScope()
+  const { on, emit } = scope.run(() => useEventBus(bus))
+  const stopManual = on('ping', value => seen.push(`manual:${value}`))
+  on('ping', value => seen.push(`scoped:${value}`))
+  emit('ping', 1)
+  stopManual()
+  emit('ping', 2)
+  scope.stop()
+  emit('ping', 3)
+  assert.deepEqual(seen, ['manual:1', 'scoped:1', 'scoped:2'])
+  assert.throws(() => on('ping', () => {}), /disposed/)
+})
+
+test('parallel storage stays loading until success and failure both settle and stops updating on disposal', async () => {
+  const first = deferred(), second = deferred(), third = deferred()
+  const useStorage = exampleFunction('reference/composables/composable-design-patterns.md', '### 模式 4：异步资源', 'useLocalForage')
+  const scope = vue.effectScope()
+  const storage = scope.run(() => useStorage({
+    getItem: key => key === 'late' ? third.promise : first.promise,
+    setItem: () => second.promise,
+  }))
   const get = storage.getItem('a'), set = storage.setItem('b', 2)
   const rejected = assert.rejects(set, /write failed/)
   assert.equal(storage.loading.value, true)
@@ -260,6 +284,13 @@ test('parallel storage stays loading until success and failure both settle', asy
   assert.equal(storage.loading.value, true)
   second.reject(new Error('write failed'))
   await rejected
+  assert.equal(storage.loading.value, false)
+  const late = storage.getItem('late')
+  assert.equal(storage.loading.value, true)
+  scope.stop()
+  assert.equal(storage.loading.value, false)
+  third.resolve(3)
+  assert.equal(await late, 3)
   assert.equal(storage.loading.value, false)
 })
 
@@ -439,7 +470,7 @@ test('full 11-step SFC compiles, filters injected data and provides the matching
   const catalogKey = Symbol(), countKey = Symbol()
   const Picker = inlineComponent(source.replace(/^import .* from '@\/.*'$/gm, ''), {
     catalogKey, countKey,
-    useFavoritesStore: () => ({ has: id => id === 'a' }),
+    useFavoritesStore: () => ({ isFavorite: id => id === 'a' }),
     useLabels: () => ({ searchLabel: 'Search' }),
   })
   const Count = { setup() {
@@ -713,6 +744,40 @@ test('extracting a composable shares its implementation but preserves per-call s
   assert.equal(first.selectedId.value, 'a')
 })
 
+test('draft state isolates edits, derives dirtiness, deduplicates submits and preserves input on failure', async () => {
+  const useDraft = exampleFunction('reference/state/state-ownership.md', '## 表单草稿、脏状态与提交', 'useDraft')
+  const original = { name: 'Alpha' }
+  const form = useDraft(original, (a, b) => a.name === b.name, v => ({ ...v }))
+  assert.equal(form.isDirty.value, false)
+  form.draft.value.name = 'Beta'
+  assert.equal(original.name, 'Alpha')
+  assert.equal(form.isDirty.value, true)
+  form.draft.value.name = 'Alpha'
+  assert.equal(form.isDirty.value, false)
+  form.draft.value.name = 'Gamma'
+  const firstSave = deferred()
+  let calls = 0
+  const pending = form.submit(value => {
+    calls++
+    assert.deepEqual(value, { name: 'Gamma' })
+    return firstSave.promise
+  })
+  await form.submit(async () => { calls++ })
+  assert.equal(calls, 1)
+  assert.equal(form.submitting.value, true)
+  firstSave.reject(new Error('network'))
+  await assert.rejects(pending, /network/)
+  assert.equal(form.submitting.value, false)
+  assert.equal(form.draft.value.name, 'Gamma')
+  assert.equal(form.isDirty.value, true)
+  await form.submit(async value => ({ name: value.name.trim() + '!' }))
+  assert.equal(form.draft.value.name, 'Gamma!')
+  assert.equal(form.isDirty.value, false)
+  form.reset({ name: 'NextRecord' })
+  assert.equal(form.draft.value.name, 'NextRecord')
+  assert.equal(form.isDirty.value, false)
+})
+
 test('vue-tsc checks the SFC examples and explicit undefined in a consuming template', t => {
   const dir = mkdtempSync(new URL('./.vue-examples-', import.meta.url))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
@@ -740,6 +805,7 @@ test('vue-tsc checks the SFC examples and explicit undefined in a consuming temp
     ['Search.vue', 'examples/composables/manual-trigger.md', '# 手动触发与状态归属'],
     ['useSuggestion.ts', 'examples/composables/task-lifetime.md', '# 异步任务失效'],
     ['useRoom.ts', 'reference/reactivity/watchers-and-lifecycle.md', '## 哪个生命周期拥有资源'],
+    ['useDraft.ts', 'reference/state/state-ownership.md', '## 表单草稿、脏状态与提交'],
     ['watch.ts', 'reference/engineering/version-compatibility.md', '### 多源监听与同步重入'],
     ['identity.ts', 'reference/reactivity/reactivity-performance.md', '### 使用上一次结果'],
   ]) write(name, codeBlock(file, heading))
@@ -766,7 +832,7 @@ test('vue-tsc checks the SFC examples and explicit undefined in a consuming temp
     export const catalogKey: InjectionKey<Ref<{ id: string, name: string }[]>>
     export const countKey: InjectionKey<ComputedRef<number>>
   `)
-  write('stores/useFavoritesStore.d.ts', 'export function useFavoritesStore(): Set<string>')
+  write('stores/useFavoritesStore.d.ts', 'export function useFavoritesStore(): { isFavorite: (id: string) => boolean }')
   write('composables/useLabels.d.ts', 'export function useLabels(): { searchLabel: string }')
   write('stores/useUserStore.d.ts', 'export function useUserStore(): { permissions: string[] }')
   write('api/projects.d.ts', `

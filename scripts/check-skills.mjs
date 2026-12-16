@@ -169,6 +169,9 @@ function checkReferenceIndex(skillPath) {
       if (!linked.has(file)) {
         fail(`${path.relative(root, index)} is missing link to ${path.relative(root, file)}`)
       }
+      if (readText(file).replace(/\r\n/g, '\n').startsWith('---\n')) {
+        fail(`${path.relative(root, file)} should not have YAML frontmatter (only SKILL.md uses frontmatter)`)
+      }
     }
   }
 }

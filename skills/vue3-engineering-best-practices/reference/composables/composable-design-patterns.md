@@ -56,20 +56,20 @@ export function useNetwork() {
 
 ### 模式 3：生命周期感知
 
-若已有类型化事件总线，沿用其事件映射。下面假设项目导出 `mitt<AppEvents>()` 的实例。创建时必须处于活动 scope，调用端可以提前退订。保持事件名与载荷类型关联。
+若已有类型化事件总线，沿用其事件映射。以下以 `mitt` 的 `Emitter` 接口为例，显式传入总线实例，避免把事件总线耦合为跨请求的模块级单例。创建时必须处于活动 scope，调用端可以提前退订，保持事件名与载荷类型关联。
 
 ```ts
 import { onScopeDispose } from 'vue'
-import { mittBus, type AppEvents } from './events'
+import type { Emitter } from 'mitt'
 
-export function useEmitt() {
+export function useEventBus<Events extends Record<PropertyKey, unknown>>(bus: Emitter<Events>) {
   const stops = new Set<() => void>()
   let disposed = false
-  function on<K extends keyof AppEvents>(event: K, handler: (payload: AppEvents[K]) => void) {
+  function on<K extends keyof Events>(event: K, handler: (payload: Events[K]) => void) {
     if (disposed) throw new Error('Scope already disposed')
-    mittBus.on(event, handler)
+    bus.on(event, handler)
     const off = () => {
-      if (stops.delete(off)) mittBus.off(event, handler)
+      if (stops.delete(off)) bus.off(event, handler)
     }
     stops.add(off)
     return off
@@ -78,42 +78,48 @@ export function useEmitt() {
     disposed = true
     stops.forEach(off => off())
   })
-  return { on, emit: mittBus.emit }
+  return { on, emit: bus.emit }
 }
 ```
 
-KeepAlive 的停用不会销毁 scope。按需在停用时调用 off，激活时再订阅，防止重复注册。选择事件总线的条件见[跨功能依赖](cross-feature-dependencies.md)。
+SSR 与多应用场景下应按请求或应用实例创建事件总线（例如通过 `provide`/`inject` 注入），不要共享模块顶层单例。KeepAlive 的停用不会销毁 scope，按需在停用时调用 `off`、激活时再订阅，防止重复注册。选择事件总线的条件见[跨功能依赖](cross-feature-dependencies.md)。
 
 ### 模式 4：异步资源
 
-封装异步资源加载，提供加载状态。
+封装异步资源加载，提供加载状态。存储实例由上层按需创建并复用，避免每次调用 composable 重复初始化实例。
 
 ```typescript
-// 假设项目已采用 localforage，并且多个模块需要同一存储契约。
-import { computed, ref } from 'vue'
-import localforage from 'localforage'
+// 假设项目已采用 localforage，调用方传入已创建并复用的 store 实例。
+import { computed, getCurrentScope, onScopeDispose, ref } from 'vue'
+import type { LocalForage } from 'localforage'
 
-export function useLocalForage(storeName: string) {
-  const store = localforage.createInstance({ name: storeName })
+export function useLocalForage(store: Pick<LocalForage, 'getItem' | 'setItem'>) {
   const pending = ref(0)
   const loading = computed(() => pending.value > 0)
+  let disposed = false
 
-  async function getItem<T>(key: string): Promise<T | null> {
+  async function track<T>(task: Promise<T>): Promise<T> {
     pending.value++
     try {
-      return await store.getItem<T>(key)
+      return await task
     } finally {
-      pending.value--
+      if (!disposed) pending.value--
     }
   }
 
-  async function setItem<T>(key: string, value: T): Promise<void> {
-    pending.value++
-    try {
-      await store.setItem(key, value)
-    } finally {
-      pending.value--
-    }
+  function getItem<T>(key: string): Promise<T | null> {
+    return track(store.getItem<T>(key))
+  }
+
+  function setItem<T>(key: string, value: T): Promise<T> {
+    return track(store.setItem(key, value))
+  }
+
+  if (getCurrentScope()) {
+    onScopeDispose(() => {
+      disposed = true
+      pending.value = 0
+    })
   }
 
   return { loading, getItem, setItem }
@@ -121,12 +127,12 @@ export function useLocalForage(storeName: string) {
 ```
 
 **特征**：
-- 提供 `loading` 状态
-- `try/finally` 保证状态重置
-- 并行操作用 pending 计数，任意任务未完成时 loading 保持 true；不使用搜索场景的“最新请求覆盖”契约
+- 复用外部传入的存储实例，避免按调用重复创建实例
+- 提供 `loading` 状态，并行操作用 `pending` 计数，任意任务未完成时 `loading` 保持 `true`；不使用搜索场景的“最新请求覆盖”契约
+- `try/finally` 保证状态重置，作用域销毁后停止回写 `pending`；底层 IndexedDB 读写无法中途撤回，调用方在 `await` 后更新组件状态前仍需确认当前作用域有效
 - 支持泛型返回值
 
-**何时使用**：封装 IndexedDB、fetch、文件读取等异步操作。
+**何时使用**：封装 IndexedDB、fetch、文件读取等独立并行的异步操作。
 
 ## 3. 参数设计原则
 

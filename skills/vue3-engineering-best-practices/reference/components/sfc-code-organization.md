@@ -1,11 +1,3 @@
----
-title: SFC Code Organization Order
-impact: HIGH
-impactDescription: 代码组织混乱会导致维护困难、难以理解组件结构，以及团队成员之间代码风格不一致
-type: best-practice
-tags: [vue3, composition-api, script-setup, code-organization, maintainability]
----
-
 # SFC 代码组织顺序
 
 ## 先判断适用范围

@@ -18,7 +18,7 @@ defineSlots<{ default?: () => unknown }>()
 const catalog = inject(catalogKey)
 if (!catalog) throw new Error('Catalog provider is required')
 
-const favorites = useFavoritesStore()
+const favoritesStore = useFavoritesStore()
 const { searchLabel } = useLabels()
 
 // 功能入口
@@ -37,7 +37,7 @@ defineExpose({ reset })
 function useFilter(source: Readonly<{ value: readonly { id: string, name: string }[] }>) {
   const keyword = ref('')
   const rows = computed(() => source.value.filter(item =>
-    (!props.favoritesOnly || favorites.has(item.id)) &&
+    (!props.favoritesOnly || favoritesStore.isFavorite(item.id)) &&
     item.name.includes(keyword.value.trim())
   ))
   function reset() {
@@ -57,7 +57,7 @@ function useFilter(source: Readonly<{ value: readonly { id: string, name: string
 </template>
 ```
 
-`useLabels` 取得环境文案，`useFilter` 承担当前筛选功能。模板的顶层处理器 `select` 与功能调用都在第 8 步，`reset` 的实现跟随第 11 步的 `useFilter`。筛选的必需输入 `catalog` 显式传入，局部实现可以闭包读取已初始化的 props 和 Store。
+`useLabels` 取得环境文案，`useFilter` 承担当前筛选功能（此处仅为演示第 8/11 步的分组形式；若组件仅有少量独立状态且无需成组管理，可直接内联在第 8 步）。模板的顶层处理器 `select` 与功能调用都在第 8 步，`reset` 的实现跟随第 11 步的 `useFilter`。筛选的必需输入 `catalog` 显式传入，局部实现可以闭包读取已初始化的 props 和 Store。
 
 没有上述依赖的常规列表，参见[分页、列表与选择的前后对照](../components/sfc-refactor.md)。极简组件可直接内联，不必套用 11 步分组：
 
