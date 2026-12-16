@@ -1,0 +1,1 @@
+This project uses src/views/panel/index.vue as its entry and src/views/panel/components/ for private UI. A new private ItemPicker has no consumers outside this page. Existing components use PascalCase.

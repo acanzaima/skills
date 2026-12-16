@@ -1,0 +1,1 @@
+A page owns the currently selected ID. Two sibling components display it. Only one component emits changes. That component also has an independent keyboard interaction with cleanup. Nothing outside the page consumes this UI.

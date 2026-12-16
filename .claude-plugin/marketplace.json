@@ -8,12 +8,13 @@
     {
       "name": "acan-skills-bundle",
       "source": "./",
-      "description": "Install all acan skills at once, including Vue 3 Composition API best practices, code organization patterns, composable design, store integration, and reactivity optimization."
+      "description": "Install all acan skills, including Vue 3 engineering best practices."
     },
     {
-      "name": "vue-composition-api-best-practices",
-      "source": "./skills/vue-composition-api-best-practices",
-      "description": "Vue 3 Composition API reference for reactivity correctness, request races, cleanup, props/model contracts, SSR and Pinia instance boundaries. Use for writing, refactoring or reviewing SFCs and composables. Apply API version constraints and existing project conventions; keep local fixes minimal. Default to the 11-step SFC review order, skipping unused steps. Keep simple components inline and respect initialization dependencies."
+      "name": "vue3-engineering-best-practices",
+      "source": "./skills/vue3-engineering-best-practices",
+      "version": "2.0.0",
+      "description": "Vue 3 engineering guidance for project layouts, module boundaries, page and component design, state ownership, Composition API, Pinia and TypeScript. Apply the 11-step SFC review order by default, keep local fixes focused and verify behavior."
     }
   ]
 }

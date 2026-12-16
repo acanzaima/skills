@@ -1,0 +1,1 @@
+An application already uses Pinia. A new module at src/modules/editor/ needs useDraftStore to preserve draft state across page unmounts. It owns the draft, computes isDirty and exposes save. Another module only needs to ask whether a draft exists. No Store style precedent or plugin-specific ordering applies.

@@ -2,61 +2,67 @@
 
 [![skills.sh](https://skills.sh/b/acanzaima/skills)](https://skills.sh/acanzaima/skills)
 
-acan 的 Agent skills。
+acan 的 Agent Skills。
 
 > [English](README.en.md)
 
+## Vue 3 工程最佳实践
+
+[vue3-engineering-best-practices](skills/vue3-engineering-best-practices/SKILL.md) · **2.0.0** · Vue 3.3+、Composition API、TypeScript
+
+指导 AI 写出组织方式可预测的 Vue 3 代码。先按职责确认归属。资源 API 和 Store 默认放在所属模块根下，其余文件按实际使用范围就近放置。存量项目沿用现有约束，局部修复不附带目录迁移。
+
+| 任务 | 参考 |
+|---|---|
+| 查看单模块、多模块懒加载与组件库的完整路径 | [目录与导入示例](skills/vue3-engineering-best-practices/examples/architecture/layouts.md) |
+| 选择项目根、模块根和共享范围 | [项目布局](skills/vue3-engineering-best-practices/reference/architecture/project-structure.md) |
+| 确定文件职责、命名和内部顺序 | [文件约定](skills/vue3-engineering-best-practices/reference/architecture/file-conventions.md) |
+| 划分模块、约束跨模块调用 | [模块边界](skills/vue3-engineering-best-practices/reference/architecture/module-boundaries.md)与[依赖方向](skills/vue3-engineering-best-practices/reference/architecture/dependency-direction.md) |
+| 设计页面和子组件 | [页面组织](skills/vue3-engineering-best-practices/reference/architecture/page-organization.md)、[组件拆分](skills/vue3-engineering-best-practices/reference/components/component-design.md)与[状态归属](skills/vue3-engineering-best-practices/reference/state/state-ownership.md) |
+| 编写与评审组件 | [11 步 SFC 顺序](skills/vue3-engineering-best-practices/reference/components/sfc-code-organization.md)与[组件公共 API](skills/vue3-engineering-best-practices/reference/components/component-api-design.md) |
+| 对照同一职责的不同位置和验证方法 | [文件归属对照](skills/vue3-engineering-best-practices/examples/architecture/placement.md)、[测试策略](skills/vue3-engineering-best-practices/reference/engineering/testing-strategy.md)和[版本兼容性](skills/vue3-engineering-best-practices/reference/engineering/version-compatibility.md) |
+
 ## 安装
 
+在包含 2.0.0 的仓库根目录使用本地来源。
+
 ```bash
-npx skills add acanzaima/skills
+npx skills add . --skill vue3-engineering-best-practices
+```
+
+远程默认分支包含此版本后，可从 GitHub 安装。
+
+```bash
+npx skills add acanzaima/skills --skill vue3-engineering-best-practices
 ```
 
 ### Claude Code Marketplace
 
-Claude Code 用户的替代安装方式：
+在 Marketplace 包含新版本后，先添加市场，再选择单独安装或安装合集，二者选一。
 
-```bash
-# Add marketplace
+```text
 /plugin marketplace add acanzaima/skills
-
-# Install all skills at once
-/plugin install acan-skills-bundle@acan-skills
-
-# Install individual skills
-/plugin install vue-composition-api-best-practices@acan-skills
+/plugin install vue3-engineering-best-practices@acan-skills
 ```
 
-### Clawhub
+合集的安装命令仍为 `/plugin install acan-skills-bundle@acan-skills`。ClawHub 等独立渠道以各自已发布的标识和版本为准。
 
-Clawhub 用户的安装方式：
+## 从 1.x 迁移
 
-```bash
-openclaw skills install vue-composition-api-best-practices
+`vue-composition-api-best-practices` 从 2.0.0 起更名为 `vue3-engineering-best-practices`。仓库只提供新入口，旧名称没有自动别名。
+
+1. 安装新版本，确认客户端能识别新名称。更新项目规则、提示词和自动化中的显式调用。使用安装锁文件时，通过原有工具刷新并复核变更。
+2. 自定义深链接从[技能入口](skills/vue3-engineering-best-practices/SKILL.md)重新定位。参考资料已按领域分组，原 Store 文档移至 `reference/state/pinia-best-practices.md`，重构示例移至 `examples/components/sfc-refactor.md`。
+3. 确认新技能生效后，通过原安装渠道停用旧副本，避免重复加载。常规 SFC 仍采用 11 步。第 7 步获取环境与实例依赖，第 8 步组织功能调用、顶层模板事件处理器和跨功能协调。提取功能文件后保留调用位置。无需迁移业务代码。需要旧版时可查阅 [1.3.0 对应提交](https://github.com/acanzaima/skills/tree/69897aef0d8779a181f69b53d694a405224cb7b2)。
+
+## 调用示例
+
+```text
+使用 vue3-engineering-best-practices 组织当前功能，遵循已有模块边界，按职责归属和使用范围确定文件位置。
+
+使用 vue3-engineering-best-practices 评审当前变更，检查跨模块依赖、事件次数和 11 步顺序，只报告问题。
 ```
 
-## 使用方式
+## 维护
 
-为获得最可靠的结果，显式点名技能：
-
-```
-使用 vue-composition-api-best-practices 技能，<你的提示词>
-```
-
-如果客户端支持按名称调用，也可以直接选择 `vue-composition-api-best-practices`。只写 `use vue skill` 之类的模糊前缀时，触发取决于提示词与 description 的匹配程度，可能不够稳定。
-
-### 按项目取用
-
-常规 SFC 默认按 [11 步顺序](skills/vue-composition-api-best-practices/reference/sfc-code-organization.md) 编写、重构和评审。新项目也适用。读顶部就能定位输入、输出、依赖和功能入口，再按需展开实现。
-
-- 只保留实际用到的步骤。简单、单一职责且没有独立副作用的组件可以直接组织代码。
-- 模块明文规范和必要的初始化顺序优先，局部修复不顺带整理全文件。评审时将行为缺陷与组织建议分开。
-- `WithOut`、`useEmitt`、Store 桥接、目录名称按项目情况选择。Vue 3.3+ 的能力和稳定验证基线见[版本说明](skills/vue-composition-api-best-practices/reference/version-compatibility.md)。
-
-## 可用 Skills
-
-| Skill | 适用场景 | 描述 |
-|-------|---------|------|
-| **vue-composition-api-best-practices** | Vue 3 + Composition API + TypeScript | 响应式正确性、请求竞态与清理、props/model 类型契约、SSR 与 Pinia 实例边界；11 步 SFC 评审规范、组合式函数设计和组件库契约 |
-
-维护技能源仓库时运行 `npm ci --ignore-scripts` 和 `npm test`，检查文档结构、用例配对以及选定示例的类型、编译与行为。Agent 输出需按[评审用例](skills/vue-composition-api-best-practices/examples/golden/README.md)另行评测。
+仓库根目录执行 `npm ci --ignore-scripts` 和 `npm test`。自动检查涵盖文档、内链、用例配对，以及选定示例的导入路径、声明顺序、类型、编译和行为。Agent 输出按[评审用例](skills/vue3-engineering-best-practices/examples/golden/README.md)单独评测。

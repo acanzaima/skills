@@ -1,0 +1,1 @@
+A single module has a page at src/pages/item-list/ItemListPage.vue. Two direct children on this page use the same selection behavior (useSelection), each with independent state. No other page uses it. The logic needs an independent test.

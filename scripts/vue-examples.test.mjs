@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import ts from 'typescript'
@@ -9,7 +9,7 @@ import * as vue from 'vue'
 import { parse, compileScript, version as compilerVersion } from '@vue/compiler-sfc'
 import { renderToString } from 'vue/server-renderer'
 
-const root = new URL('../skills/vue-composition-api-best-practices/', import.meta.url)
+const root = new URL('../skills/vue3-engineering-best-practices/', import.meta.url)
 const read = file => readFileSync(new URL(file, root), 'utf8')
 const vueBindings = Object.fromEntries(
   ['ref', 'computed', 'watch', 'watchEffect', 'shallowRef', 'onScopeDispose', 'toValue'].map(name => [name, vue[name]]),
@@ -27,7 +27,12 @@ function codeBlock(file, heading) {
 }
 
 function block(file, heading) {
-  return codeBlock(file, heading).replace(/<\/?script[^>]*>/g, '')
+  const source = codeBlock(file, heading)
+  if (!source.trimStart().startsWith('<script')) return source
+  const { descriptor, errors } = parse(source)
+  assert.deepEqual(errors, [], file)
+  assert.ok(descriptor.scriptSetup, `Expected script setup: ${file}`)
+  return descriptor.scriptSetup.content
 }
 
 function evaluate(source, bindings, result) {
@@ -42,15 +47,19 @@ function evaluate(source, bindings, result) {
   )
 }
 
-function exampleFunction(file, heading, name, bindings = {}) {
-  const source = block(file, heading)
+function declarationText(source, name) {
   const ast = ts.createSourceFile('example.ts', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
   const declaration = ast.statements.find(node =>
     (ts.isFunctionDeclaration(node) && node.name?.text === name) ||
     (ts.isVariableStatement(node) && node.declarationList.declarations.some(d => d.name.getText(ast) === name)),
   )
   assert.ok(declaration, `Missing function: ${name}`)
-  return evaluate(declaration.getText(ast), { ...vueBindings, ...bindings }, name)
+  return declaration.getText(ast)
+}
+
+function exampleFunction(file, heading, name, bindings = {}) {
+  const source = declarationText(block(file, heading), name)
+  return evaluate(source, { ...vueBindings, ...bindings }, name)
 }
 
 function deferred() {
@@ -81,9 +90,126 @@ function component(script, exposed, bindings = {}) {
   return result
 }
 
+test('distribution metadata, install commands and evaluation prompts agree with the skill entry', () => {
+  const entry = read('SKILL.md')
+  const name = entry.match(/^name: (.+)$/m)?.[1]
+  const version = entry.match(/^  version: (.+)$/m)?.[1]
+  assert.ok(name && version)
+  const manifest = JSON.parse(read('../../.claude-plugin/marketplace.json'))
+  const plugin = manifest.plugins.find(item => item.name === name)
+  assert.equal(plugin?.source, `./skills/${name}`)
+  assert.equal(plugin.version, version)
+  for (const file of ['README.md', 'README.en.md']) {
+    const text = read('../../' + file)
+    assert.ok(text.includes(`--skill ${name}`), file)
+    assert.ok(text.includes(`/plugin install ${name}@${manifest.name}`), file)
+    assert.ok(text.includes(`**${version}**`), file)
+  }
+  for (const file of readdirSync(new URL('examples/golden/', root))) {
+    if (!file.endsWith('.expected.md')) continue
+    const prompt = read('examples/golden/' + file).split('## Task Prompt')[1].split('## Expected Behavior Checklist')[0]
+    assert.ok(prompt.includes(name), file)
+  }
+})
+
+test('default examples use current file conventions, independent of legacy Golden inputs', () => {
+  const legacy = /@\/store\/modules\/|types\/injection-keys|components\/Chart\/src\/|\.\.\/useNetwork\b|\.\/search-api\b/
+  for (const path of readdirSync(root, { recursive: true })) {
+    const file = path.replaceAll('\\', '/')
+    if (!file.endsWith('.md') || file.startsWith('examples/golden/')) continue
+    for (const [, code] of read(file).matchAll(/^```(?:ts|typescript|vue)\r?\n([\s\S]*?)^```/gm)) {
+      assert.doesNotMatch(code, legacy, file)
+    }
+  }
+})
+
+test('the entry and SFC reference define the same eleven steps in the same order', () => {
+  const section = read('SKILL.md').split('## 11 步 SFC 评审规范')[1].split('```text')[1].split('```')[0]
+  const overview = section.trim().split(/\r?\n/).map(line => line.trim().split(/\s{2,}/).slice(0, 2))
+  const table = read('reference/components/sfc-code-organization.md')
+  const details = [...table.matchAll(/^\| (\d+) \| ([^|]+) \|/gm)]
+    .map(([, number, label]) => [number, label.replaceAll('`', '')])
+  assert.deepEqual(overview.map(([number]) => number), Array.from({ length: 11 }, (_, i) => String(i + 1)))
+  assert.deepEqual(details, overview)
+})
+
+function assertOrder(source, markers) {
+  let previous = -1
+  for (const marker of markers) {
+    const offset = source.indexOf(marker)
+    assert.ok(offset > previous, `Missing or out of order: ${marker}`)
+    previous = offset
+  }
+}
+
+test('page coordination stays visible and feature cleanup follows operations', () => {
+  const page = block('examples/components/sfc-refactor.md', '## 重构后')
+  assertOrder(page, [
+    '= usePagination()', '= useProjectList(', 'const { selectedId, selectRow } = useSelection()', 'function onPageChange(',
+    'function onSearch(', 'watch(() => props.projectId', 'function usePagination(',
+    'function useProjectList(', 'const hasRows = computed(', 'function fetchList(',
+    'onScopeDispose(', 'function useSelection(', 'function selectRow(',
+  ])
+  assertOrder(block('examples/composables/manual-trigger.md', '# 手动触发'), [
+    'function search(', 'function loadPage(', 'onScopeDispose(', 'return { keyword',
+  ])
+  assertOrder(block('examples/composables/task-lifetime.md', '# 异步任务失效'), [
+    'function clear(', 'function search(', 'watch([engine', 'onScopeDispose(', 'return { suggestions',
+  ])
+})
+
+test('application assembles public routes without eagerly loading private pages', async () => {
+  const layouts = 'examples/architecture/layouts.md'
+  const routes = codeBlock(layouts, '### src/modules/items/routes.ts')
+  const entry = codeBlock(layouts, '### src/modules/items/index.ts')
+  const app = codeBlock(layouts, '### src/app/router.ts')
+  const requested = []
+  const [item] = evaluate(routes.replace('import(', 'loadPage('), {
+    loadPage: async path => { requested.push(path) },
+  }, 'exports.itemsRoutes')
+  assert.deepEqual(requested, [])
+  await item.component()
+  assert.deepEqual(requested, ['./pages/item-list/ItemListPage.vue'])
+  assert.match(entry, /export \{ itemsRoutes \} from '\.\/routes'/)
+  assert.match(app, /from '\.\.\/modules\/items'/)
+  assert.doesNotMatch(entry + app, /\.vue|\/pages\//)
+})
+
+test('SSR previews use their own HTTP clients and route errors to the owning app', async () => {
+  const snippet = name => codeBlock('examples/architecture/layouts.md', '#### src/' + name)
+  const createHttpClient = evaluate(snippet('shared/services/createHttpClient.ts'), {}, 'exports.createHttpClient')
+  const httpKey = evaluate(snippet('shared/injectionKeys.ts'), {}, 'exports.httpKey')
+  const fetchItems = evaluate(snippet('modules/items/api/items.ts'), {}, 'exports.fetchItems')
+  const page = snippet('modules/preview/pages/preview/PreviewPage.vue')
+  assert.match(page, /from '@\/modules\/items'/)
+  const Preview = inlineComponent(page.replace(/^import .* from '@\/.*'$/gm, ''), { httpKey, fetchItems })
+  const startup = snippet('app/ 中的启动代码').replace(/^import .*$/gm, '')
+  const errors = []
+  function createApp(router, send) {
+    const app = vue.createSSRApp(Preview)
+    evaluate(startup, {
+      app, router, send, createHttpClient, httpKey,
+      handleHttpError: (owner, status) => errors.push([owner, status]),
+    }, 'app')
+    return app
+  }
+
+  const a = createApp('a', async path => Response.json(['a' + path]))
+  const b = createApp('b', async path => Response.json(['b' + path]))
+  assert.deepEqual(await Promise.all([renderToString(a), renderToString(b)]), [
+    '<p>a/items</p>', '<p>b/items</p>',
+  ])
+  const failed = createApp('failed', async () => new Response(null, { status: 403 }))
+  const malformed = createApp('malformed', async () => Response.json([1]))
+  const load = app => fetchItems(app.runWithContext(() => vue.inject(httpKey)))
+  await assert.rejects(load(failed), /HTTP 403/)
+  await assert.rejects(load(malformed), TypeError)
+  assert.deepEqual(errors, [['failed', 403]])
+})
+
 test('getter search clears pending results, ignores stale errors and stops on disposal', async t => {
   const requests = []
-  const useSearch = exampleFunction('reference/feature-extraction.md', '### 2. 接受 Ref', 'useSearch', {
+  const useSearch = exampleFunction('reference/composables/feature-extraction.md', '## 响应式输入与失效', 'useSearch', {
     searchAPI: (query, options) => {
       const task = { ...deferred(), query, signal: options.signal }
       requests.push(task)
@@ -121,7 +247,7 @@ test('getter search clears pending results, ignores stale errors and stops on di
 
 test('parallel storage stays loading until success and failure both settle', async () => {
   const first = deferred(), second = deferred()
-  const useStorage = exampleFunction('reference/composable-design-patterns.md', '### 模式 4：异步资源', 'useLocalForage', {
+  const useStorage = exampleFunction('reference/composables/composable-design-patterns.md', '### 模式 4：异步资源', 'useLocalForage', {
     localforage: { createInstance: () => ({ getItem: () => first.promise, setItem: () => second.promise }) },
   })
   const storage = useStorage('test')
@@ -141,8 +267,8 @@ test('dynamic component example ignores an import that completes after selection
   const condition = vue.ref(true), LightComponent = { name: 'light' }
   const scope = vue.effectScope()
   t.after(() => scope.stop())
-  const source = block('reference/reactivity-performance.md', '### 动态 import + shallowRef')
-    .replace("import('./HeavyComponent.vue')", 'loadComponent()')
+  const source = block('reference/reactivity/reactivity-performance.md', '### 动态 import + shallowRef')
+    .replace("import('./components/HeavyComponent.vue')", 'loadComponent()')
   const state = scope.run(() => evaluate(source, {
     ...vueBindings, condition, LightComponent, loadComponent: () => loading.promise,
   }, '({ activeCom, loadError })'))
@@ -157,7 +283,7 @@ test('dynamic component example ignores an import that completes after selection
 
 test('list request identity owns data, errors and loading across overlap and disposal', async t => {
   const requests = []
-  const useList = exampleFunction('examples/sfc-refactor.md', '## 重构后', 'useProjectList', {
+  const useList = exampleFunction('examples/components/sfc-refactor.md', '## 重构后', 'useProjectList', {
     fetchProjectList: (params, { signal }) => {
       const task = { ...deferred(), params, signal }
       requests.push(task)
@@ -192,36 +318,32 @@ test('list request identity owns data, errors and loading across overlap and dis
   assert.deepEqual(state.rows.value, ['new'])
 })
 
-test('page icons preserve input, handle missing pages and reject duplicate keys', () => {
-  const store = {
-    selectCategory: { key: 'p' }, pageIconMap: {},
-    addPageIconInfo(page) { this.pageIconMap[page] = [] },
-    updatePageIconInfo(page, icons) { this.pageIconMap[page] = icons },
-  }
-  const useIcons = exampleFunction('reference/use-function-pattern.md', '### 4. Store 桥接模式', 'usePageIcon', {
-    useAppStore: () => store,
-  })
+test('collection actions preserve input, handle missing state and reject duplicate keys', () => {
+  const source = block('examples/composables/collection.md', '# 外部状态与操作')
+  const { useCollection } = evaluate(source, {}, 'exports')
+  const items = vue.shallowRef()
   let id = 0
-  const icons = useIcons(() => `id-${id++}`)
-  const input = Object.freeze({ type: 'link', label: 'test' })
-  icons.addPageIcon(input)
-  icons.addPageIcon(input)
-  icons.addPageIcon(input)
-  icons.removePageIcon({ key: 'id-1' })
-  icons.addPageIcon(input)
-  assert.deepEqual(store.pageIconMap.p.map(x => x.key), ['id-0', 'id-2', 'id-3'])
+  const collection = useCollection(items, () => `id-${id++}`)
+  const input = Object.freeze({ label: 'test' })
+  collection.replace({ key: 'missing', label: 'no change' })
+  assert.equal(items.value, undefined)
+  collection.add(input)
+  collection.add(input)
+  collection.add(input)
+  collection.remove('id-1')
+  collection.add(input)
+  assert.deepEqual(items.value.map(x => x.key), ['id-0', 'id-2', 'id-3'])
   assert.equal(input.key, undefined)
-  assert.doesNotThrow(() => icons.updatePageIcon({ key: 'x' }, 'missing'))
-  assert.throws(() => icons.addPageIcon({ key: 'id-2' }), /Duplicate/)
-  const previous = store.pageIconMap.p
-  icons.updatePageIcon({ key: 'id-2', label: 'updated' }, 'p')
+  assert.throws(() => collection.add({ key: 'id-2', label: 'duplicate' }), /Duplicate/)
+  const previous = items.value
+  collection.replace({ key: 'id-2', label: 'updated' })
   assert.equal(previous[1].label, 'test')
-  assert.equal(store.pageIconMap.p[1].label, 'updated')
+  assert.equal(items.value[1].label, 'updated')
 })
 
 test('search orchestration builds identical parameters for searches and page changes', async () => {
   const calls = []
-  const useSearch = exampleFunction('reference/cross-feature-dependencies.md', '### 模式 3：组合式函数编排模式', 'useSearchWithPagination')
+  const useSearch = exampleFunction('reference/composables/cross-feature-dependencies.md', '## 编排片段', 'useSearchWithPagination')
   const state = useSearch(async params => { calls.push(params) })
   state.searchQuery.value = 'vue'
   await state.changePage(3)
@@ -245,7 +367,7 @@ test('toValue calls getters while unref preserves function-valued input', () => 
 })
 
 test('documented withDefaults factories give component instances independent arrays', t => {
-  const script = block('reference/script-setup-best-practices.md', '**GOOD — 基于类型的声明')
+  const script = block('reference/components/script-setup-best-practices.md', '### 带类型的 Props')
   const Child = component(script, '{ labels: props.labels }')
   const first = renderer.createApp(Child, { title: 'first' })
   const second = renderer.createApp(Child, { title: 'second' })
@@ -256,12 +378,8 @@ test('documented withDefaults factories give component instances independent arr
 })
 
 test('required named model matches initialized parent and propagates changes both ways', async t => {
-  const script = block('reference/script-setup-best-practices.md', '## defineModel 实现双向绑定')
-  const ast = ts.createSourceFile('model.ts', script, ts.ScriptTarget.Latest, true)
-  const countDeclaration = ast.statements.find(node => ts.isVariableStatement(node) &&
-    node.declarationList.declarations.some(d => d.name.getText(ast) === 'count'))
-  assert.ok(countDeclaration)
-  const Child = component(countDeclaration.getText(ast), '{ count }')
+  const script = block('reference/components/script-setup-best-practices.md', '## defineModel 实现双向绑定')
+  const Child = component(script, '{ count }')
   const count = vue.ref(1), child = vue.ref()
   const app = renderer.createApp({
     setup: () => () => vue.h(Child, { count: count.value, 'onUpdate:count': value => { count.value = value }, ref: child }),
@@ -279,8 +397,9 @@ test('required named model matches initialized parent and propagates changes bot
 
 test('full refactored SFC requests once per mount, search, page and project change', async t => {
   const requests = []
-  const script = block('examples/sfc-refactor.md', '## 重构后')
-    .replace("import { useUserStore } from '@/store/modules/user'", '')
+  const script = block('examples/components/sfc-refactor.md', '## 重构后')
+    .replace("import { useUserStore } from '@/stores/useUserStore'", '')
+    .replace("import { fetchProjectList, type ProjectItem } from '@/api/projects'", '')
   const Child = component(script, '{ onSearch, onPageChange }', {
     useUserStore: () => ({ permissions: [] }),
     fetchProjectList: async params => {
@@ -309,20 +428,15 @@ test('full refactored SFC requests once per mount, search, page and project chan
 })
 
 test('full 11-step SFC compiles, filters injected data and provides the matching count', async () => {
-  const source = codeBlock('reference/sfc-code-organization.md', '## 完整顺序示例')
+  const source = codeBlock('examples/components/sfc-order.md', '# 11 步顺序示例')
   const markers = [
-    'defineOptions(', 'defineProps<', 'defineModel<', 'inject(catalogKey)', 'defineEmits<',
-    'useFavoritesStore()', 'useLabels()', '= useFilter(catalog)', 'provide(countKey,',
+    'defineOptions(', 'defineProps<', 'defineSlots<', 'defineModel<', 'inject(catalogKey)', 'defineEmits<',
+    'useFavoritesStore()', 'useLabels()', '= useFilter(catalog)', 'function select(', 'provide(countKey,',
     'defineExpose(', 'function useFilter(',
   ]
-  let previous = -1
-  for (const marker of markers) {
-    const offset = source.indexOf(marker)
-    assert.ok(offset > previous, `Missing or out of order: ${marker}`)
-    previous = offset
-  }
+  assertOrder(source, markers)
   const catalogKey = Symbol(), countKey = Symbol()
-  const Picker = inlineComponent(source.replace(/^import .* from '\.\/catalog'$/m, ''), {
+  const Picker = inlineComponent(source.replace(/^import .* from '@\/.*'$/gm, ''), {
     catalogKey, countKey,
     useFavoritesStore: () => ({ has: id => id === 'a' }),
     useLabels: () => ({ searchLabel: 'Search' }),
@@ -343,7 +457,7 @@ test('full 11-step SFC compiles, filters injected data and provides the matching
 })
 
 test('optional Boolean union preserves slot fallback, false, null, zero and empty text', async () => {
-  const source = codeBlock('reference/component-api-design.md', '## 布尔转换与插槽回退')
+  const source = codeBlock('reference/components/component-api-design.md', '## 布尔转换与插槽回退')
   for (const isProd of [false, true]) {
     const Child = inlineComponent(source, {}, isProd)
     const render = (props, slot = true) => renderToString(vue.createSSRApp({
@@ -375,8 +489,8 @@ test('defineModel with only a listener updates locally and emits, paired props s
 
 test('version example matches the pinned compiler and runtime patch', () => {
   assert.equal(vue.version, compilerVersion)
-  assert.ok(read('reference/version-compatibility.md').includes(`**${vue.version}**`))
-  const script = block('reference/version-compatibility.md', '### 多源监听与同步重入')
+  assert.ok(read('reference/engineering/version-compatibility.md').includes(`**${vue.version}**`))
+  const script = block('reference/engineering/version-compatibility.md', '### 多源监听与同步重入')
   assert.deepEqual(evaluate(script, {}, '({ updates, seen })'), { updates: 1, seen: [1] })
   assert.throws(() => component(
     'const { seed } = defineProps<{ seed: number }>(); const value = defineModel({ default: seed })',
@@ -385,8 +499,8 @@ test('version example matches the pinned compiler and runtime patch', () => {
 })
 
 test('manual pagination uses the submitted keyword, resets page and guards stale results', async () => {
-  const script = block('reference/use-function-pattern.md', '## 搜索与分页')
-    .replace("import { fetchResults, type SearchResult } from './search-api'", '')
+  const script = block('examples/composables/manual-trigger.md', '# 手动触发与状态归属')
+    .replace("import { fetchResults, type SearchResult } from '@/api/results'", '')
   const requests = []
   const Child = component(script, '{ keyword, page, search, loadPage, totalItems, searchResults, isSearching, error }', {
     fetchResults(params, { signal }) {
@@ -428,7 +542,7 @@ test('manual pagination uses the submitted keyword, resets page and guards stale
 })
 
 function suggestionFixture(t, timeout) {
-  const useSuggestion = exampleFunction('reference/composable-design-patterns.md', '## 8. 完整示例', 'useSuggestion')
+  const useSuggestion = exampleFunction('examples/composables/task-lifetime.md', '# 异步任务失效', 'useSuggestion')
   const requests = []
   const engine = vue.shallowRef({
     id: 'first',
@@ -488,7 +602,7 @@ test('suggestion timeout settles even when the adapter ignores cancellation', as
 })
 
 test('room scopes close once per switch and once on owner disposal', async () => {
-  const script = block('reference/watchers-and-lifecycle.md', '## 哪个生命周期拥有资源')
+  const script = block('reference/reactivity/watchers-and-lifecycle.md', '## 哪个生命周期拥有资源')
   const useRoom = evaluate(script, {}, 'exports.useRoom')
   const room = vue.ref('a')
   const events = []
@@ -527,7 +641,7 @@ test('triggerRef invalidates the parent but unchanged plain child props can skip
 })
 
 test('computed keeps its previous object only while the derived value is unchanged', () => {
-  const script = block('reference/reactivity-performance.md', '### 使用上一次结果')
+  const script = block('reference/reactivity/reactivity-performance.md', '### 使用上一次结果')
   const { count, state } = evaluate(script, {}, '({ count, state })')
   const first = state.value
   assert.equal(first.active, false)
@@ -562,7 +676,7 @@ test('a lazy watcher with mount loading differs from an immediate post watcher i
 })
 
 test('network example reads the browser on mount and removes listeners on unmount', async () => {
-  const script = block('reference/composable-design-patterns.md', '### 模式 1：有状态服务')
+  const script = block('reference/composables/composable-design-patterns.md', '### 模式 1：生命周期绑定的响应式状态')
   const window = new EventTarget()
   const navigator = { onLine: false }
   const useNetwork = evaluate(script, { window, navigator }, 'exports.useNetwork')
@@ -586,43 +700,106 @@ test('network example reads the browser on mount and removes listeners on unmoun
   assert.equal(state.isOnline.value, true)
 })
 
+test('extracting a composable shares its implementation but preserves per-call state', () => {
+  const source = block('examples/architecture/placement.md', '# 相同职责')
+  const { useSelection } = evaluate(source, {}, 'exports')
+  const first = useSelection()
+  const second = useSelection()
+  first.select('a')
+  assert.equal(first.selectedId.value, 'a')
+  assert.equal(second.selectedId.value, undefined)
+  second.select('b')
+  assert.equal(first.selectedId.value, 'a')
+})
+
 test('vue-tsc checks the SFC examples and explicit undefined in a consuming template', t => {
   const dir = mkdtempSync(new URL('./.vue-examples-', import.meta.url))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
-  const write = (name, source) => writeFileSync(join(dir, name), source)
+  const write = (name, source) => {
+    const target = join(dir, name)
+    mkdirSync(dirname(target), { recursive: true })
+    writeFileSync(target, source)
+  }
   write('tsconfig.json', JSON.stringify({
     compilerOptions: {
-      target: 'ES2022', module: 'ESNext', moduleResolution: 'Bundler',
+      target: 'ES2022', module: 'ESNext', moduleResolution: 'Bundler', paths: { '@/*': ['./*'] },
       strict: true, exactOptionalPropertyTypes: true, skipLibCheck: true, noEmit: true,
     },
     vueCompilerOptions: { strictTemplates: true },
-    include: ['*.vue', '*.ts'],
+    include: ['**/*.vue', '**/*.ts'],
   }))
   for (const [name, file, heading] of [
-    ['Picker.vue', 'sfc-code-organization', '## 完整顺序示例'],
-    ['Content.vue', 'component-api-design', '## 布尔转换与插槽回退'],
-    ['Search.vue', 'use-function-pattern', '## 搜索与分页'],
-    ['useSuggestion.ts', 'composable-design-patterns', '## 8. 完整示例'],
-    ['useRoom.ts', 'watchers-and-lifecycle', '## 哪个生命周期拥有资源'],
-    ['watch.ts', 'version-compatibility', '### 多源监听与同步重入'],
-    ['identity.ts', 'reactivity-performance', '### 使用上一次结果'],
-  ]) write(name, codeBlock(`reference/${file}.md`, heading))
+    ['useSelection.ts', 'examples/architecture/placement.md', '# 相同职责'],
+    ['useCollection.ts', 'examples/composables/collection.md', '# 外部状态与操作'],
+    ['Picker.vue', 'examples/components/sfc-order.md', '# 11 步顺序示例'],
+    ['CounterField.vue', 'reference/components/script-setup-best-practices.md', '## defineModel 实现双向绑定'],
+    ['FocusInput.vue', 'reference/components/script-setup-best-practices.md', '## 模板引用'],
+    ['Content.vue', 'reference/components/component-api-design.md', '## 布尔转换与插槽回退'],
+    ['Search.vue', 'examples/composables/manual-trigger.md', '# 手动触发与状态归属'],
+    ['useSuggestion.ts', 'examples/composables/task-lifetime.md', '# 异步任务失效'],
+    ['useRoom.ts', 'reference/reactivity/watchers-and-lifecycle.md', '## 哪个生命周期拥有资源'],
+    ['watch.ts', 'reference/engineering/version-compatibility.md', '### 多源监听与同步重入'],
+    ['identity.ts', 'reference/reactivity/reactivity-performance.md', '### 使用上一次结果'],
+  ]) write(name, codeBlock(file, heading))
+
+  // Move the list implementation to its own file without changing its call site.
+  // A hidden dependency on the SFC would now fail type checking.
+  const file = 'examples/components/sfc-refactor.md'
+  const page = codeBlock(file, '## 重构后')
+  const list = declarationText(block(file, '## 重构后'), 'useProjectList')
+  write('pages/project-list/ProjectListPage.vue', page)
+  write('pages/project-list/composables/useProjectList.ts', `
+    import { computed, ref, onScopeDispose } from 'vue'
+    import { fetchProjectList, type ProjectItem } from '@/api/projects'
+    export ${list}
+  `)
+  write('pages/project-list/ExtractedPage.vue', page.replace(list, '').replace(
+    "import { fetchProjectList, type ProjectItem } from '@/api/projects'",
+    "import type { ProjectItem } from '@/api/projects'\nimport { useProjectList } from './composables/useProjectList'",
+  ))
 
   // Provide only the project-specific modules used by the documented SFCs.
-  write('catalog.d.ts', `
+  write('injectionKeys.d.ts', `
     import type { InjectionKey, ComputedRef, Ref } from 'vue'
     export const catalogKey: InjectionKey<Ref<{ id: string, name: string }[]>>
     export const countKey: InjectionKey<ComputedRef<number>>
-    export function useFavoritesStore(): Set<string>
-    export function useLabels(): { searchLabel: string }
   `)
-  write('search-api.d.ts', `
+  write('stores/useFavoritesStore.d.ts', 'export function useFavoritesStore(): Set<string>')
+  write('composables/useLabels.d.ts', 'export function useLabels(): { searchLabel: string }')
+  write('stores/useUserStore.d.ts', 'export function useUserStore(): { permissions: string[] }')
+  write('api/projects.d.ts', `
+    export interface ProjectItem { id: string }
+    export function fetchProjectList(
+      params: { projectId: string, keyword: string, page: number, pageSize: number },
+      opts: { signal: AbortSignal }
+    ): Promise<{ list: ProjectItem[], total: number }>
+  `)
+  write('api/results.d.ts', `
     export interface SearchResult { id: string }
     export function fetchResults(
       params: { keyword: string, page: number, pageSize: number },
       opts: { signal: AbortSignal }
     ): Promise<{ list: SearchResult[], total: number }>
   `)
+  const layouts = 'examples/architecture/layouts.md'
+  for (const file of ['modules/items/routes.ts', 'modules/items/index.ts', 'app/router.ts']) {
+    write(file, codeBlock(layouts, '### src/' + file))
+  }
+  for (const file of [
+    'shared/services/createHttpClient.ts', 'shared/injectionKeys.ts',
+    'modules/items/api/items.ts', 'modules/preview/pages/preview/PreviewPage.vue',
+  ]) {
+    write(file, codeBlock(layouts, '#### src/' + file))
+  }
+  write('app/main.ts', `
+    import type { App } from 'vue'
+    declare const app: App, router: object
+    declare function send(path: string): Promise<Response>
+    declare function handleHttpError(router: object, status: number): void
+    ${codeBlock(layouts, '#### src/app/ 中的启动代码')}
+  `)
+  write('modules/items/pages/item-list/ItemListPage.vue', '<template><main /></template>')
+  write('modules/preview/index.ts', 'export const previewRoutes = []')
   write('Consumer.vue', `
     <script setup lang="ts">
     import { ref } from 'vue'

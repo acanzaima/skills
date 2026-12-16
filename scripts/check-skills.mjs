@@ -84,11 +84,13 @@ function collectAnchors(file) {
     if (match) anchors.add(slugifyHeading(match[1]))
   }
 
+  if (inFence) fail(`${path.relative(root, file)} has an unclosed Markdown code fence`)
   anchorCache.set(file, anchors)
   return anchors
 }
 
 function checkLocalLinks(file) {
+  collectAnchors(file)
   const text = readText(file)
   const baseDir = path.dirname(file)
 

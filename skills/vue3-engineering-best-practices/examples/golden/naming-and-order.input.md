@@ -1,0 +1,1 @@
+A new module already exists at src/modules/items/. Two pages need one reactive filter implementation and one pure normalizeLabel function. Each page maintains independent filter values. No existing naming convention applies.
