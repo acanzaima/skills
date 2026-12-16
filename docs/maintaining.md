@@ -32,7 +32,7 @@
 - [ ] `npm ci --ignore-scripts` 后运行 `npm test`。检查结构、Markdown 代码块与内链锚点、资料索引完整性、Golden 输入和预期配对，并在锁定的 Vue 版本下运行选定示例。记录失败和未运行的项目。
 - [ ] 更新稳定基线时一并修改 Vue、`@vue/compiler-sfc`、lockfile、[SKILL.md](../skills/vue3-engineering-best-practices/SKILL.md) 和[版本兼容性](../skills/vue3-engineering-best-practices/reference/engineering/version-compatibility.md)。核对变更记录，新增可复现的行为断言。
 - [ ] `npm test` 会用 `vue-tsc` 严格检查选定示例和临时消费方，包含 `exactOptionalPropertyTypes`。另在目标项目验证公开类型、完整构建和浏览器交互。Agent 输出按下方清单单独记录。
-- [ ] 检查 [SKILL.md](../skills/vue3-engineering-best-practices/SKILL.md) 与[资料索引](../skills/vue3-engineering-best-practices/reference/README.md) 到各领域文档的入口完整。
+- [ ] 检查 [SKILL.md](../skills/vue3-engineering-best-practices/SKILL.md#资料索引与按需查阅) 到各领域文档和示例的入口完整。
 - [ ] 检查新增示例符合[安全边界](../skills/vue3-engineering-best-practices/reference/engineering/security-boundaries.md)，不包含远程脚本注入、未校验外部 URL、隐式执行第三方内容或 SSR 全局单例等高风险模式。
 - [ ] 对示例中的“GOOD / 生产级”代码做行为复核：请求次数、初始化时序、竞态、清理是否真的正确。
 - [ ] 用 golden cases 手动验证 agent 输出是否仍符合期望；同时记录 pass/fail，而不只是“看起来对”。

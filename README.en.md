@@ -22,7 +22,7 @@ Help AI agents organize Vue 3 code predictably. Identify the owner first. Keep r
 | Write and review components | [11-step SFC order](skills/vue3-engineering-best-practices/reference/components/sfc-code-organization.md) and [component API](skills/vue3-engineering-best-practices/reference/components/component-api-design.md) |
 | Compare placement decisions and verify changes | [File placement example](skills/vue3-engineering-best-practices/examples/architecture/placement.md), [testing strategy](skills/vue3-engineering-best-practices/reference/engineering/testing-strategy.md) and [version compatibility](skills/vue3-engineering-best-practices/reference/engineering/version-compatibility.md) |
 
-See the [reference and example index](skills/vue3-engineering-best-practices/reference/README.md) for the full directory map.
+See the [reference and example index in SKILL.md](skills/vue3-engineering-best-practices/SKILL.md#资料索引与按需查阅) for the full directory map.
 
 ## Installation
 

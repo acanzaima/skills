@@ -65,30 +65,41 @@ metadata:
 
 稳定验证基线为 **Vue 3.5.47**。以目标包的运行时、编译器和消费者下限为准。3.3 可用 `defineOptions`、`defineSlots` 与 `toValue`。3.4 起使用稳定版 `defineModel`。3.5 起默认启用响应式 props 解构，并支持 `useTemplateRef`、`useId`、`onWatcherCleanup` 和数值 deep。参见 [API 下限、兼容写法与补丁差异](reference/engineering/version-compatibility.md)。不默认启用 RC/Vapor。
 
-## 快速决策表
+## 资料索引与按需查阅
 
-按目录浏览全部文档与示例见[资料索引](reference/README.md)。
+只读取本次任务所需的文档。常见组合：页面与状态拆分看 `page-organization` + `component-design` + `state-ownership`；新建或重构 SFC 看 `sfc-code-organization` + `sfc-order` + `sfc-refactor`；多模块与请求客户端看 `module-boundaries` + `dependency-direction` + `layouts`。
 
-| 领域 | 问题 | 参考阅读 |
+| 目录 | 文档 | 负责什么 / 适用场景 |
 |---|---|---|
-| 架构 | 新项目、存量演进、Nuxt、组件库与多包 | [项目目录](reference/architecture/project-structure.md)、[三种目录示例](examples/architecture/layouts.md) |
-| 架构 | 模块公开入口、懒加载、请求客户端 | [模块边界](reference/architecture/module-boundaries.md)、[依赖方向](reference/architecture/dependency-direction.md) |
-| 架构 | 组件私有文件、API、服务、工具和查询 | [位置对照](examples/architecture/placement.md)、[文件约定](reference/architecture/file-conventions.md) |
-| 架构 | 页面拆分与状态共享 | [页面组织](reference/architecture/page-organization.md)、[组件拆分](reference/components/component-design.md)、[状态归属](reference/state/state-ownership.md) |
-| 组件 | 新建、重构或评审 SFC | [SFC 代码组织](reference/components/sfc-code-organization.md)、[11 步示例](examples/components/sfc-order.md)、[SFC 重构示例](examples/components/sfc-refactor.md) |
-| 组件 | Props/emits、`defineModel`、泛型、provide/inject | [script setup 最佳实践](reference/components/script-setup-best-practices.md)（含 [Provide/Inject](reference/components/script-setup-best-practices.md#provideinject-与-typescript)） |
-| 组件 | 受控组件、透传、插槽、布尔转换、浮层 | [组件公共 API](reference/components/component-api-design.md) |
-| 组合式函数 | 局部功能分组与提取独立文件 | [useXxx 函数模式](reference/composables/use-function-pattern.md)、[功能提取](reference/composables/feature-extraction.md)、[手动触发示例](examples/composables/manual-trigger.md) |
-| 组合式函数 | 多个功能相互影响与协调 | [跨功能依赖](reference/composables/cross-feature-dependencies.md)、[外部状态与操作](examples/composables/collection.md) |
-| 组合式函数 | 设计新的 composable 与测试写法 | [组合式函数设计模式](reference/composables/composable-design-patterns.md)（含 [测试](reference/composables/composable-design-patterns.md#9-测试-composable)） |
-| 状态与响应性 | 新建 Store、内部顺序与组件外访问 | [Pinia 风格与实例归属](reference/state/pinia-best-practices.md) |
-| 状态与响应性 | watcher 时序、卸载、SSR 和请求并发 | [副作用与异步任务](reference/reactivity/watchers-and-lifecycle.md)、[任务失效示例](examples/composables/task-lifetime.md) |
-| 状态与响应性 | 页面慢、浅层响应式与动态组件选型 | [响应性与性能](reference/reactivity/reactivity-performance.md) |
-| 工程 | 类型、接口、DTO 与运行时校验 | [TypeScript 实践](reference/engineering/typescript-practices.md) |
-| 工程 | 查询、写入、超时、取消与错误展示 | [异步与错误处理](reference/engineering/async-and-error-handling.md) |
-| 工程 | 按变更风险选择验证方法与 lint 边界 | [测试策略](reference/engineering/testing-strategy.md) |
-| 工程 | Vue 3.3–3.5 API 下限与补丁差异 | [版本兼容性](reference/engineering/version-compatibility.md) |
-| 工程 | 模板 XSS、SSR 序列化、外部脚本与存储安全 | [安全边界](reference/engineering/security-boundaries.md) |
+| `reference/architecture/` | [project-structure.md](reference/architecture/project-structure.md) | 规则优先级、同职责先例查找、单/多模块根目录、使用范围落位及 Nuxt/Widget/组件库/多包适配 |
+| `reference/architecture/` | [module-boundaries.md](reference/architecture/module-boundaries.md) | 何时建模块、划分步骤、公开入口（`index.ts`/`public.ts`）与模块懒加载路由 |
+| `reference/architecture/` | [dependency-direction.md](reference/architecture/dependency-direction.md) | 跨层与模块内依赖方向、请求客户端装配、消除反向依赖与移动文件验证顺序 |
+| `reference/architecture/` | [file-conventions.md](reference/architecture/file-conventions.md) | 文件职责默认路径、API/Service/Query/Util 交叉判断、命名规则与文件内部顺序 |
+| `reference/architecture/` | [page-organization.md](reference/architecture/page-organization.md) | 页面目录固定位置、页面入口编排职责与简单页面内联边界 |
+| `reference/components/` | [component-design.md](reference/components/component-design.md) | 组件拆分判据、组件私有目录成组/提升规则与公开接口边界 |
+| `reference/components/` | [component-api-design.md](reference/components/component-api-design.md) | 组件公共 API 与组件库契约：布尔转换/插槽回退、受控与非受控、属性透传、浮层与发布验证 |
+| `reference/components/` | [script-setup-best-practices.md](reference/components/script-setup-best-practices.md) | props/emits、`defineModel`、插槽与泛型、props 响应式解构、`useTemplateRef`/`useId`、[Provide/Inject](reference/components/script-setup-best-practices.md#provideinject-与-typescript)、顶层 await |
+| `reference/components/` | [sfc-code-organization.md](reference/components/sfc-code-organization.md) | 常规 SFC 11 步顺序、任务适用范围、简单组件豁免、lint 与初始化例外、评审示例 |
+| `reference/composables/` | [use-function-pattern.md](reference/composables/use-function-pattern.md) | 单 SFC 第 8/11 步局部 `useXxx` 函数的声明顺序、闭包依赖与提取前提 |
+| `reference/composables/` | [feature-extraction.md](reference/composables/feature-extraction.md) | 何时提取独立文件、提取步骤与 `MaybeRefOrGetter` 响应式输入失效模式 |
+| `reference/composables/` | [cross-feature-dependencies.md](reference/composables/cross-feature-dependencies.md) | 同级功能间传值、getter、回调、编排、provide 与事件总线的选择及初始化次序 |
+| `reference/composables/` | [composable-design-patterns.md](reference/composables/composable-design-patterns.md) | Composable 与纯函数/工厂/API 分工、4 种常见模式、参数/返回值/错误原则及 [Vitest 测试](reference/composables/composable-design-patterns.md#9-测试-composable) |
+| `reference/state/` | [state-ownership.md](reference/state/state-ownership.md) | 状态持有者决策表（派生/局部/父级/provide/路由/远端缓存/Store/持久化）与单一权威源 |
+| `reference/state/` | [pinia-best-practices.md](reference/state/pinia-best-practices.md) | Store 目录与内部顺序、Setup/Option 风格、组件外实例归属、插件安装时序与 `app.runWithContext` |
+| `reference/reactivity/` | [reactivity-performance.md](reference/reactivity/reactivity-performance.md) | `ref`/`reactive`/`shallowRef`/`markRaw`/`computed(previous)` 选型、`effectScope`、组件懒加载与列表渲染成本 |
+| `reference/reactivity/` | [watchers-and-lifecycle.md](reference/reactivity/watchers-and-lifecycle.md) | `watch`/`watchEffect` 调度、资源清理归属、并发策略与 SSR/懒水合 |
+| `reference/engineering/` | [typescript-practices.md](reference/engineering/typescript-practices.md) | 类型放置位置、外部数据运行时校验、`exactOptionalPropertyTypes` 与严格检查边界 |
+| `reference/engineering/` | [async-and-error-handling.md](reference/engineering/async-and-error-handling.md) | 请求适配/独立操作/状态所有者/UI 的异步职责分工、并发语义与失败清理 |
+| `reference/engineering/` | [testing-strategy.md](reference/engineering/testing-strategy.md) | 按变更风险选择最小有效验证、结构调整对照与 `eslint-plugin-vue` 自动检查边界 |
+| `reference/engineering/` | [version-compatibility.md](reference/engineering/version-compatibility.md) | Vue 3.3–3.5 API 下限、Pinia 4 生态约束、预编译库兼容性与 3.5.36–3.5.47 补丁差异 |
+| `reference/engineering/` | [security-boundaries.md](reference/engineering/security-boundaries.md) | `v-html`/动态模板 XSS、外部脚本与 URL 校验、SSR 状态序列化与客户端存储安全边界 |
+| `examples/architecture/` | [layouts.md](examples/architecture/layouts.md) | 单模块、多模块懒加载路由、按实例注入请求客户端与组件库的完整目录和代码 |
+| `examples/architecture/` | [placement.md](examples/architecture/placement.md) | 同一 `useSelection` 逻辑随使用范围扩大时的文件归属对照 |
+| `examples/components/` | [sfc-order.md](examples/components/sfc-order.md) | 覆盖完整 11 步的 `CatalogPicker` 示范及简单组件豁免对照 |
+| `examples/components/` | [sfc-refactor.md](examples/components/sfc-refactor.md) | 从散乱 SFC 重构为局部 `useXxx` 编排与竞态保护的前后对照 |
+| `examples/composables/` | [collection.md](examples/composables/collection.md) | 调用方持有可写状态、composable 仅封装集合写入规则的示例 |
+| `examples/composables/` | [manual-trigger.md](examples/composables/manual-trigger.md) | 手动提交搜索与分页沿用已提交关键字的状态归属示例 |
+| `examples/composables/` | [task-lifetime.md](examples/composables/task-lifetime.md) | 异步联想请求的超时、引擎切换同步失效与作用域清理示例 |
 
 ## 关键约束
 

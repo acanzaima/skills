@@ -22,7 +22,7 @@ acan 的 Agent Skills。
 | 编写与评审组件 | [11 步 SFC 顺序](skills/vue3-engineering-best-practices/reference/components/sfc-code-organization.md)与[组件公共 API](skills/vue3-engineering-best-practices/reference/components/component-api-design.md) |
 | 对照同一职责的不同位置和验证方法 | [文件归属对照](skills/vue3-engineering-best-practices/examples/architecture/placement.md)、[测试策略](skills/vue3-engineering-best-practices/reference/engineering/testing-strategy.md)和[版本兼容性](skills/vue3-engineering-best-practices/reference/engineering/version-compatibility.md) |
 
-按目录查看全部参考文档与示例见[资料索引](skills/vue3-engineering-best-practices/reference/README.md)。
+按目录查看全部参考文档与示例见 [SKILL.md 资料索引](skills/vue3-engineering-best-practices/SKILL.md#资料索引与按需查阅)。
 
 ## 安装
 
