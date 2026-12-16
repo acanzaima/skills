@@ -67,30 +67,28 @@ metadata:
 
 ## 快速决策表
 
-| 问题 | 参考阅读 |
-|---------|-------------|
-| 新项目、存量演进、Nuxt、组件库与多包 | [项目目录](reference/architecture/project-structure.md)、[三种目录示例](examples/architecture/layouts.md) |
-| 组件私有文件、API、服务、工具和查询 | [位置对照](examples/architecture/placement.md)、[文件约定](reference/architecture/file-conventions.md) |
-| 模块公开入口、懒加载、请求客户端 | [模块边界](reference/architecture/module-boundaries.md)、[依赖方向](reference/architecture/dependency-direction.md) |
-| 页面拆分与状态共享 | [页面组织](reference/architecture/page-organization.md)、[组件拆分](reference/components/component-design.md)、[状态归属](reference/state/state-ownership.md) |
-| 类型、接口、DTO 与运行时校验 | [TypeScript 实践](reference/engineering/typescript-practices.md) |
-| 查询、写入、超时、取消与错误展示 | [异步与错误处理](reference/engineering/async-and-error-handling.md) |
-| 在不同边界选取验证方法 | [测试策略](reference/engineering/testing-strategy.md) |
-| 新建、重构或评审 SFC | [SFC 代码组织](reference/components/sfc-code-organization.md) |
-| 某个功能的逻辑分散在很多行中 | [useXxx 函数模式](reference/composables/use-function-pattern.md) |
-| 相同逻辑在多个组件中重复 | [功能提取](reference/composables/feature-extraction.md) |
-| 两个功能相互影响，但不知道正确的处理模式 | [跨功能依赖](reference/composables/cross-feature-dependencies.md) |
-| Props/emits 类型安全、`defineModel` 使用 | [script setup 最佳实践](reference/components/script-setup-best-practices.md) |
-| 新建 Store、组织内部声明或在组件外访问 | [Pinia 风格与实例归属](reference/state/pinia-best-practices.md) |
-| 如何组织新的组合式函数文件 | [组合式函数设计模式](reference/composables/composable-design-patterns.md) |
-| 受控组件、透传、插槽、布尔转换、浮层 | [组件公共 API](reference/components/component-api-design.md) |
-| watcher 时序、卸载、SSR 和请求并发 | [副作用与异步任务](reference/reactivity/watchers-and-lifecycle.md) |
-| 页面感觉慢，可能是响应性问题 | [响应性与性能](reference/reactivity/reactivity-performance.md) |
-| 如何测试组合式函数 | [组合式函数测试](reference/composables/composable-design-patterns.md#9-测试-composable) |
-| 类型安全的 `provide`/`inject` | [script setup - Provide/Inject](reference/components/script-setup-best-practices.md#provideinject-与-typescript) |
-| 想看完整 SFC 重构前后对照 | [SFC 重构示例](examples/components/sfc-refactor.md) |
-| 想验证 skill 是否稳定引导重构 | [Golden 回归用例](examples/golden/README.md) |
-| 想维护或发布新版本 | [维护与更新策略](reference/maintenance-strategy.md) |
+按目录浏览全部文档与示例见[资料索引](reference/README.md)。
+
+| 领域 | 问题 | 参考阅读 |
+|---|---|---|
+| 架构 | 新项目、存量演进、Nuxt、组件库与多包 | [项目目录](reference/architecture/project-structure.md)、[三种目录示例](examples/architecture/layouts.md) |
+| 架构 | 模块公开入口、懒加载、请求客户端 | [模块边界](reference/architecture/module-boundaries.md)、[依赖方向](reference/architecture/dependency-direction.md) |
+| 架构 | 组件私有文件、API、服务、工具和查询 | [位置对照](examples/architecture/placement.md)、[文件约定](reference/architecture/file-conventions.md) |
+| 架构 | 页面拆分与状态共享 | [页面组织](reference/architecture/page-organization.md)、[组件拆分](reference/components/component-design.md)、[状态归属](reference/state/state-ownership.md) |
+| 组件 | 新建、重构或评审 SFC | [SFC 代码组织](reference/components/sfc-code-organization.md)、[11 步示例](examples/components/sfc-order.md)、[SFC 重构示例](examples/components/sfc-refactor.md) |
+| 组件 | Props/emits、`defineModel`、泛型、provide/inject | [script setup 最佳实践](reference/components/script-setup-best-practices.md)（含 [Provide/Inject](reference/components/script-setup-best-practices.md#provideinject-与-typescript)） |
+| 组件 | 受控组件、透传、插槽、布尔转换、浮层 | [组件公共 API](reference/components/component-api-design.md) |
+| 组合式函数 | 局部功能分组与提取独立文件 | [useXxx 函数模式](reference/composables/use-function-pattern.md)、[功能提取](reference/composables/feature-extraction.md)、[手动触发示例](examples/composables/manual-trigger.md) |
+| 组合式函数 | 多个功能相互影响与协调 | [跨功能依赖](reference/composables/cross-feature-dependencies.md)、[外部状态与操作](examples/composables/collection.md) |
+| 组合式函数 | 设计新的 composable 与测试写法 | [组合式函数设计模式](reference/composables/composable-design-patterns.md)（含 [测试](reference/composables/composable-design-patterns.md#9-测试-composable)） |
+| 状态与响应性 | 新建 Store、内部顺序与组件外访问 | [Pinia 风格与实例归属](reference/state/pinia-best-practices.md) |
+| 状态与响应性 | watcher 时序、卸载、SSR 和请求并发 | [副作用与异步任务](reference/reactivity/watchers-and-lifecycle.md)、[任务失效示例](examples/composables/task-lifetime.md) |
+| 状态与响应性 | 页面慢、浅层响应式与动态组件选型 | [响应性与性能](reference/reactivity/reactivity-performance.md) |
+| 工程与维护 | 类型、接口、DTO 与运行时校验 | [TypeScript 实践](reference/engineering/typescript-practices.md) |
+| 工程与维护 | 查询、写入、超时、取消与错误展示 | [异步与错误处理](reference/engineering/async-and-error-handling.md) |
+| 工程与维护 | 按变更风险选择验证方法 | [测试策略](reference/engineering/testing-strategy.md) |
+| 工程与维护 | Vue 3.3–3.5 API 下限与补丁差异 | [版本兼容性](reference/engineering/version-compatibility.md) |
+| 工程与维护 | 回归评测与维护发布 | [Golden 回归用例](examples/golden/README.md)、[维护与更新策略](reference/maintenance-strategy.md) |
 
 ## 关键约束
 

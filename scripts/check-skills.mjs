@@ -155,6 +155,35 @@ function checkGoldenCases(skillPath) {
   }
 }
 
+function checkReferenceIndex(skillPath) {
+  const index = path.join(skillPath, 'reference', 'README.md')
+  if (!existsSync(index)) return
+
+  const baseDir = path.dirname(index)
+  const linked = new Set(
+    findMarkdownLinks(readText(index)).map(target => path.resolve(baseDir, target.split('#')[0]))
+  )
+  const goldenDir = path.join(skillPath, 'examples', 'golden')
+  const goldenIndex = path.join(goldenDir, 'README.md')
+  const expected = []
+
+  for (const dir of ['reference', 'examples']) {
+    const full = path.join(skillPath, dir)
+    if (!existsSync(full)) continue
+    for (const file of walkFiles(full, f => f.endsWith('.md'))) {
+      if (file === index) continue
+      if (file.startsWith(goldenDir + path.sep) && file !== goldenIndex) continue
+      expected.push(file)
+    }
+  }
+
+  for (const file of expected) {
+    if (!linked.has(file)) {
+      fail(`${path.relative(root, index)} is missing link to ${path.relative(root, file)}`)
+    }
+  }
+}
+
 const skillsDir = path.join(root, 'skills')
 if (!existsSync(skillsDir)) {
   fail('skills directory is missing')
@@ -191,6 +220,7 @@ if (!existsSync(skillsDir)) {
     }
 
     checkGoldenCases(skillPath)
+    checkReferenceIndex(skillPath)
 
     for (const markdownFile of walkFiles(skillPath, (file) => file.endsWith('.md'))) {
       checkLocalLinks(markdownFile)
