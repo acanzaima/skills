@@ -12,12 +12,10 @@ tags: [vue3, composition-api, composables, reusability, dry]
 
 ## 任务清单
 
-- [ ] 识别多个组件中使用的逻辑
-- [ ] 提取到 `composables/` 目录
-- [ ] 保持组合式函数专注于单一职责
-- [ ] 使用参数进行配置和依赖注入
-- [ ] 返回响应式引用和方法
-- [ ] 考虑使用 Store 桥接模式抽象 store 访问
+- [ ] 判断重复逻辑是否应当一起变化，有无独立测试价值
+- [ ] 区分普通函数、服务、局部功能与组合式函数，沿用当前模块目录
+- [ ] 明确输入的响应性、依赖顺序、输出和资源清理
+- [ ] 提取后检查调用方的初始化、请求次数和公共接口
 
 ## 问题
 
@@ -102,18 +100,17 @@ const { width, height } = useWindowSize()
 
 | 信号 | 示例 | 操作 |
 |--------|---------|--------|
-| 在 2+ 组件中使用 | 窗口大小、认证状态 | 提取到组合式函数 |
-| 复杂逻辑 | 表单验证、分页 | 提取以提高清晰度 |
-| 需要测试 | API 调用、状态机 | 提取以实现隔离 |
-| 第三方集成 | 数据分析、WebSocket | 提取以实现抽象 |
-| Store 访问模式 | 页面图标、侧边栏分类 | 提取为 Store 桥接组合式函数 |
-| 横切关注点 | 事件总线、网络状态 | 提取以保持一致性 |
+| 多个组件共享同一行为 | 窗口大小、网络状态 | 复用同一实现，区分共享状态和每个组件各自持有的状态 |
+| 复杂但局限于当前页面 | 表单验证、分页 | 先在 SFC 内做功能分组，独立后再考虑移动文件 |
+| 需要隔离测试 | API 调用、状态机 | 协议和纯转换可以独立为服务或函数，Vue 状态和生命周期保留在 composable |
+| 第三方集成 | WebSocket | 明确连接归属、重连和关闭策略，再封装 |
+| Store 与其他状态协作 | 页面图标、侧边栏分类 | 单个 Store 的业务约束优先放在 action，跨来源协调再考虑桥接 |
 
 ## 何时不提取
 
 | 信号 | 更合适的做法 |
 |--------|--------------|
-| 只在一个组件内使用，且没有独立测试价值 | 留在组件内，按逻辑邻近组织 |
+| 只在一个组件内使用，且没有独立测试价值 | 留在组件内，常规 SFC 按[第 8、11 步](sfc-code-organization.md)分组 |
 | 拆分后需要传递大量参数，只是为了“看起来模块化” | 先不拆；等职责边界真正出现 |
 | 只是把几行代码换个位置，没有新增封装/复用/测试收益 | 不提取 |
 | 与组件 UI 强绑定（弹窗开关、临时输入状态） | 留在组件内 |
@@ -123,9 +120,9 @@ const { width, height } = useWindowSize()
 
 ## 提取模式
 
-### 模式 1：简单工具组合式函数
+### 模式 1：沿用项目工具
 
-无状态或最小状态，单一用途：
+下例保留已有 `useDesign` 约定。新写的无状态样式计算可直接用普通函数，无需创建 composable。
 
 ```typescript
 // composables/business/useDesign.ts
@@ -148,11 +145,12 @@ export const useDesign = () => {
 
 ### 模式 2：Store 桥接组合式函数
 
-将 store 访问封装在清晰的 API 之后。这是实际项目中最具影响力的提取模式：
+页面需要统一搜索引擎的过滤与切换顺序时，可以通过组合式函数提供该职责。简单转发无需增加一层。
 
 ```typescript
 // composables/business/useEngine.ts
-import { useAppStore } from '@/store/modules/app'
+import { computed } from 'vue'
+import { useAppStore, type SearchEngine } from '@/store/modules/app'
 import { SEARCH_ENGINE_INFO, SEARCH_ENGINE_ORDER } from '@/config/setting'
 
 export const useEngine = () => {
@@ -177,12 +175,10 @@ export const useEngine = () => {
 
   // 下一个搜索引擎
   const nextEngine = () => {
-    const idx = appStore.searchEngine.indexOf(selectEngine.value)
-    if (idx === appStore.searchEngine.length - 1) {
-      appStore.setSelectEngine(appStore.searchEngine[0])
-    } else {
-      appStore.setSelectEngine(appStore.searchEngine[idx + 1])
-    }
+    const engines = searchEngine.value
+    if (!engines.length) return
+    const idx = engines.indexOf(selectEngine.value)
+    appStore.setSelectEngine(engines[(idx + 1) % engines.length])
   }
 
   return { selectEngine, engineInfo, searchEngine, nextEngine, updateSelectEngine }
@@ -197,14 +193,7 @@ export const useEngine = () => {
 
 ### 模式 3：基于事件的组合式函数
 
-管理副作用并在生命周期结束时自动清理。完整实现见本文 [4. 自动清理](#4-自动清理) 的 `useNetwork`，要点：
-
-- 在 `setup()` / `effectScope` 内注册监听，由该 scope 负责清理
-- 用 `onScopeDispose` 移除监听（组件内等价于卸载时）
-- 先判断 `window`/`navigator`，避免 SSR 直接访问浏览器 API
-- keep-alive 场景明确 `onActivated` / `onDeactivated` 契约，不要假设停用会卸载
-
-同一个 composable 的实现只保留一份，避免不同章节出现不同契约。
+有状态的[网络监听](composable-design-patterns.md#模式-1有状态服务)与[类型化事件订阅](composable-design-patterns.md#模式-3生命周期感知)分别展示组件挂载和 effectScope 两种归属。
 
 ### 模式 4：参数化组合式函数
 
@@ -224,6 +213,7 @@ export const useCoordinateArea = (
   const { width, height } = useWindowSize()
   const { x, y } = useMouse()
 
+  // 这里的边界是初始化快照。需要跟随外部坐标变化时在 computed 内读取 coordinate 或 getter。
   const { x1, y1, x2, y2 } = coordinate
 
   const inCoordinateX = computed(() =>
@@ -246,33 +236,7 @@ export const useCoordinateArea = (
 
 ### 模式 5：第三方集成组合式函数
 
-用 Vue 友好的 API 封装第三方库：
-
-```typescript
-// composables/infrastructure/useCache.ts
-import WebStorageCacheCrypto from 'web-storage-cache-crypto'
-import sm4 from '@/utils/cipher/sm4'
-
-type CacheType = 'localStorage' | 'sessionStorage'
-
-export const CACHE_KEY = {
-  LANG: 'miao-lang',
-  DICT_CACHE: 'dictCache',
-  MIAOWING_APP: 'miaowing-app',
-  MIAOWING_BUSINESS: 'miaowing-business'
-}
-
-export const useCache = (type: CacheType = 'localStorage', crypt: boolean = true) => {
-  const wsCache = new WebStorageCacheCrypto({
-    storage: type,
-    crypt: Boolean(crypt),
-    encrypt: sm4.encrypt,
-    decrypt: sm4.decrypt
-  })
-
-  return { wsCache }
-}
-```
+缓存客户端通过 `createStorage(options)` 工厂创建。依赖浏览器存储时延迟到客户端初始化，按应用或请求隔离。组合式函数处理响应式订阅和释放，服务负责读写协议、错误和数据校验。
 
 ## 目录结构示例
 
@@ -373,36 +337,7 @@ export function useCounter() {
 
 ### 4. 自动清理
 
-Composable 里优先用 `onScopeDispose` 清理副作用：组件内等价于卸载时执行，也能被 `effectScope` 测试隔离。`onUnmounted` 也可以，但它只在组件卸载时触发，keep-alive 停用不会触发。
-
-```typescript
-// ✅ 好 — 生命周期结束时清理，并避免服务端浏览器 API 报错
-import { onScopeDispose, ref } from 'vue'
-
-export const useNetwork = () => {
-  const online = ref(
-    typeof navigator === 'undefined' ? true : navigator.onLine
-  )
-
-  if (typeof window !== 'undefined') {
-    const update = () => { online.value = navigator.onLine }
-
-    window.addEventListener('online', update)
-    window.addEventListener('offline', update)
-
-    onScopeDispose(() => {
-      window.removeEventListener('online', update)
-      window.removeEventListener('offline', update)
-    })
-  }
-
-  return { online }
-}
-```
-
-> 如果这个 composable 在 keep-alive 页面中使用，而监听只应在页面可见时生效，需要额外在 `onDeactivated` 暂停、`onActivated` 恢复；不要假设“停用会触发卸载”。
-
-> 环境判断只避免服务端 API 报错，不保证 hydration 一致。若首屏模板依赖 `online`，两端使用相同初始值，挂载后再同步实际网络状态；或将相关 UI 限定为客户端渲染。
+在资源创建处记录所有者。watcher 重跑时用 onCleanup，组件或作用域结束时用 onScopeDispose，要求组件实例的挂载和卸载使用组件钩子。详见[生命周期与 KeepAlive](watchers-and-lifecycle.md#哪个生命周期拥有资源)。
 
 ## 参考
 

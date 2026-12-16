@@ -12,166 +12,82 @@ tags: [vue3, composition-api, script-setup, use-pattern, code-organization]
 
 ## 任务清单
 
-**B 层项目约定**：仅在项目采用此分组方式或任务明确要求结构重构时使用本清单。逻辑邻近组织也有效，不因缺少 useXxx 包装判为缺陷。
+常规组件按 [11 步](sfc-code-organization.md) 声明和评审。第 8 步列功能入口，第 11 步放局部实现。优先将持有一组状态、操作和清理的功能封装为局部 `useXxx`。一个按钮处理器或单个计算值允许直接写。独立的纯函数、工厂和数据服务不强制加 use 前缀。
 
-- [ ] 将功能逻辑封装在 `useFeatureName()` 函数中
-- [ ] 仅返回外部需要的值和方法
-- [ ] 将功能实现放在 script 底部
-- [ ] 在顶部使用解构声明功能使用
-- [ ] 功能函数命名清晰，能反映其用途
+## 搜索与分页
 
-## 问题所在
-
-没有封装时，相关的变量、计算属性、监听器和方法散落在代码各处，难以理解哪些代码属于哪个功能。
-
-**BAD - 功能逻辑分散：**
+常见错误是分页只改了页码，`fetchResults(keyword)` 发出的参数却始终相同。另一个错误是事件回调和 watcher 都发请求。下面示例采用**手动提交**，初始不请求，提交时重置到第一页，翻页沿用上次已提交的关键字。不要在要求即时搜索的页面偷偷改变触发方式。
 
 ```vue
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue'
+import { onScopeDispose, ref } from 'vue'
+import { fetchResults, type SearchResult } from './search-api'
 
-// 搜索功能分散
-const searchQuery = ref('')
-const searchResults = ref([])
-const isSearching = ref(false)
+const emit = defineEmits<{ select: [item: SearchResult] }>()
 
-// 分页功能混在一起
-const currentPage = ref(1)
-const pageSize = ref(10)
-const totalItems = ref(0)
+const { page, pageSize, changePage } = usePagination()
+const { keyword, searchResults, totalItems, isSearching, error, search, loadPage } = useSearch()
 
-// 随意放置的 computed
-const hasResults = computed(() => searchResults.value.length > 0)
-
-// 另一个功能开始
-const selectedItem = ref(null)
-
-// 搜索函数
-async function handleSearch() {
-  isSearching.value = true
-  searchResults.value = await fetchResults(searchQuery.value)
-  isSearching.value = false
+function usePagination() {
+  const page = ref(1)
+  const pageSize = ref(10)
+  function changePage(next: number) {
+    page.value = next
+  }
+  return { page, pageSize, changePage }
 }
-
-// 分页函数
-function changePage(page: number) {
-  currentPage.value = page
-  handleSearch()
-}
-
-// watch 分散
-watch(searchQuery, handleSearch)
-
-// 选择函数
-function selectItem(item: any) {
-  selectedItem.value = item
-}
-</script>
-```
-
-**GOOD - 使用 useXxx 模式封装：**
-
-```vue
-<script setup lang="ts">
-import { ref, computed, watch, onScopeDispose } from 'vue'
-
-// 功能声明
-
-// 搜索功能 - 一目了然的接口
-const {
-  searchQuery,
-  searchResults,
-  isSearching,
-  hasResults,
-  handleSearch
-} = useSearch()
-
-// 分页功能 - 自包含
-const {
-  currentPage,
-  pageSize,
-  totalItems,
-  changePage
-} = usePagination({ onPageChange: handleSearch })
-
-// 选择功能 - 独立
-const {
-  selectedItem,
-  selectItem
-} = useSelection()
-
-// ============ 功能实现 ============
 
 function useSearch() {
-  const searchQuery = ref('')
+  const keyword = ref('')
+  let submitted = ''
   const searchResults = ref<SearchResult[]>([])
+  const totalItems = ref(0)
   const isSearching = ref(false)
   const error = ref<unknown>(null)
-  let requestId = 0
+  let active: AbortController | undefined
   let disposed = false
-  onScopeDispose(() => { disposed = true; requestId++ })
 
-  const hasResults = computed(() => searchResults.value.length > 0)
+  onScopeDispose(() => {
+    disposed = true
+    active?.abort()
+    active = undefined
+    isSearching.value = false
+  })
 
-  const handleSearch = async () => {
+  function search() {
+    submitted = keyword.value.trim()
+    return loadPage(1)
+  }
+
+  async function loadPage(next: number) {
     if (disposed) return
-    const current = ++requestId
+    changePage(next)
+    active?.abort()
+    const request = new AbortController()
+    active = request
     isSearching.value = true
     error.value = null
     try {
-      const result = await fetchResults(searchQuery.value)
-      if (current === requestId) searchResults.value = result
+      const params = { keyword: submitted, page: page.value, pageSize: pageSize.value }
+      const result = await fetchResults(params, { signal: request.signal })
+      if (active !== request) return
+      searchResults.value = result.list
+      totalItems.value = result.total
     } catch (cause) {
-      if (current === requestId) error.value = cause
+      if (active === request) error.value = cause ?? new Error('Search failed')
     } finally {
-      if (current === requestId) isSearching.value = false
+      if (active === request) {
+        active = undefined
+        isSearching.value = false
+      }
     }
   }
-
-  watch(searchQuery, handleSearch)
-
-  return {
-    searchQuery,
-    searchResults,
-    isSearching,
-    hasResults,
-    error,
-    handleSearch
-  }
-}
-
-function usePagination(options: { onPageChange: () => void }) {
-  const currentPage = ref(1)
-  const pageSize = ref(10)
-  const totalItems = ref(0)
-
-  const changePage = (page: number) => {
-    currentPage.value = page
-    options.onPageChange()
-  }
-
-  return {
-    currentPage,
-    pageSize,
-    totalItems,
-    changePage
-  }
-}
-
-function useSelection() {
-  const selectedItem = ref<SearchResult | null>(null)
-
-  const selectItem = (item: SearchResult) => {
-    selectedItem.value = item
-  }
-
-  return {
-    selectedItem,
-    selectItem
-  }
+  return { keyword, searchResults, totalItems, isSearching, error, search, loadPage }
 }
 </script>
 ```
+
+此处省略模板。提交绑定 `search`，分页绑定 `loadPage(next)`，选中绑定 `emit('select', item)`。分页先初始化，随后列表通过局部闭包读取已初始化的分页状态。需要跨组件复用时，参考[显式传递分页依赖的列表](../examples/sfc-refactor.md)。测试除了看调用次数，还要比较参数、返回的 total、未提交输入和失败后的展示。
 
 ## 核心原则
 
@@ -202,64 +118,11 @@ function useSearch() {
 
 ### 2. 自包含的逻辑
 
-每个 useXxx 函数包含所有相关的内容：
-- 状态（ref、reactive）
-- 计算属性
-- 监听器
-- 生命周期钩子
-- 方法
-
-```typescript
-function useSearch() {
-  // 状态
-  const query = ref('')
-  const results = ref([])
-
-  // 计算属性
-  const isEmpty = computed(() => results.value.length === 0)
-
-  // 监听器
-  const debouncedSearch = debounce(search, 300)
-  watch(query, debouncedSearch)
-  onScopeDispose(() => debouncedSearch.cancel()) // 示例假设使用支持 cancel 的 debounce
-
-  // 生命周期
-  onMounted(() => {
-    if (query.value) search()
-  })
-
-  // 方法
-  async function search() { /* ... */ }
-
-  return { query, results, isEmpty, search }
-}
-```
+把属于同一功能的状态、计算、操作和清理放在一起。局部功能可以读取明确的组件输入。跨功能触发条件和共享状态要能从入口看出归属。需要防抖时，同时取消等待中的定时器和已经启动的过期请求。见[资源归属](watchers-and-lifecycle.md)。
 
 ### 3. 通过参数进行依赖注入
 
-将依赖作为参数传递，实现跨功能通信：
-
-```typescript
-function usePagination(options: {
-  onPageChange?: () => void
-  initialPage?: number
-} = {}) {
-  const currentPage = ref(options.initialPage ?? 1)
-
-  const goToPage = (page: number) => {
-    currentPage.value = page
-    options.onPageChange?.()
-  }
-
-  return { currentPage, goToPage }
-}
-
-// 使用方式
-const { handleSearch } = useSearch()
-const { currentPage, goToPage } = usePagination({
-  onPageChange: handleSearch
-})
-```
+跨功能的回调传递本次变化需要的值，例如 `onPageChange(page)`。示例见[分页回调](cross-feature-dependencies.md#模式-1回调模式推荐用于简单通信)。如果分页只负责修改状态，在页面组合“切换页码和请求列表”即可，见[列表重构示例](../examples/sfc-refactor.md)。
 
 ### 4. Store 桥接模式
 
@@ -333,23 +196,19 @@ export const usePageIcon = (createKey: () => string) => {
 
 ## 命名约定
 
-> **SFC 内部的 `function useXxx()` 不是可复用 composable**：它只是当前页面的功能分组，被调用一次并依赖外层 `props`/`emit`/store。不要把它当公共 API，也不要自动提取到 `src/composables/`。如果团队担心与真正的 composable 混淆，可以改用 `createXxxFeature()` 或直接按注释分组。
+SFC 局部的 `function useXxx()` 默认只服务当前页面，可以依赖外层 props、emit 或 Store。使用项目明确规定的其他命名时，仍保持第 8 步声明、第 11 步实现。复用时再明确输入契约与作用域。
 
 | 模式 | 示例 | 使用场景 |
 |---------|---------|----------|
-| `useXxx` | `useSearch()` | 组件内部的功能封装（项目约定） |
-| `useXxx` | `useUserStore()` | 外部组合式函数导入 |
+| `useXxx` | `useSearch()` | 组件内部的功能封装 |
+| `useXxx` | `useNetwork()` | 外部组合式函数导入 |
 | `useXxxStore(pinia)` | `useAppStore(pinia)` | 组件外部的通用 Pinia 访问 |
 | `useXxxStoreWithOut` | `useAppStoreWithOut()` | 项目封装的组件外 store 访问（仅已有约定时） |
 | `useXxx`（桥接） | `usePageIcon()` | Store 桥接组合式函数 |
 
 ## 何时提取到外部文件
 
-满足以下条件时移至外部文件：
-- 跨多个组件使用
-- 复杂度足够高，需要单独测试
-- 不依赖父组件状态
-- 作为 store 数据的桥接层
+跨组件复用、独立测试或明确业务边界足以抵消额外文件和参数的成本时，再提取。单纯转发 Store 不是独立职责。
 
 提取时保留输入契约（包括 `createKey`）和实例归属；组件内传入项目现有的稳定 ID 生成器，不引入长度计数 key 或全局 pinia。
 
@@ -357,11 +216,8 @@ export const usePageIcon = (createKey: () => string) => {
 
 编写 `useXxx` 函数时：
 
-- [ ] 所有相关状态都在函数内部（不散落在外部）
-- [ ] 从状态派生的计算属性都在函数内部
-- [ ] 响应状态变化的监听器都在函数内部
-- [ ] 生命周期钩子（`onMounted`、`onScopeDispose`/`onUnmounted`）都在函数内部
-- [ ] 清理逻辑（`removeEventListener`、`off`）在 `onScopeDispose`/`onUnmounted` 内
+- [ ] 属于本功能的状态、计算、监听和生命周期在同一实现中，跨功能编排留在页面入口
+- [ ] 为每次 watcher、scope 或组件持有的资源注册相应清理，切换和销毁时都能生效
 - [ ] 只返回组件需要的内容
 - [ ] 内部实现细节被隐藏
 - [ ] 拆分没有改变请求次数、初始化时序或清理时机

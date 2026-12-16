@@ -127,6 +127,32 @@ function walkFiles(dir, predicate) {
   return files
 }
 
+function checkGoldenCases(skillPath) {
+  const directory = path.join(skillPath, 'examples', 'golden')
+  if (!existsSync(directory)) return
+
+  const index = path.join(directory, 'README.md')
+  if (!existsSync(index)) return fail(`Missing golden index: ${index}`)
+  const contents = readText(index)
+  const files = readdirSync(directory)
+  const inputs = files.filter(file => file.includes('.input.'))
+  const checklists = files.filter(file => file.endsWith('.expected.md'))
+  for (const input of inputs) {
+    const name = input.split('.input.')[0]
+    if (!checklists.includes(name + '.expected.md')) fail(`Missing golden checklist for ${input}`)
+  }
+  for (const checklist of checklists) {
+    const name = checklist.slice(0, -'.expected.md'.length)
+    const matches = inputs.filter(file => file.startsWith(name + '.input.'))
+    if (matches.length !== 1) fail(`Expected one input for ${checklist}, got ${matches.length}`)
+    if (!contents.includes(`](${checklist})`)) fail(`Golden index missing ${checklist}`)
+    const text = readText(path.join(directory, checklist))
+    for (const heading of ['## Task Prompt', '## Expected Behavior Checklist']) {
+      if (!text.includes(heading)) fail(`Missing ${heading} in ${checklist}`)
+    }
+  }
+}
+
 const skillsDir = path.join(root, 'skills')
 if (!existsSync(skillsDir)) {
   fail('skills directory is missing')
@@ -162,7 +188,7 @@ if (!existsSync(skillsDir)) {
       fail(`${path.relative(root, skillFile)} name does not match directory: ${frontmatter.name}`)
     }
 
-    checkLocalLinks(skillFile)
+    checkGoldenCases(skillPath)
 
     for (const markdownFile of walkFiles(skillPath, (file) => file.endsWith('.md'))) {
       checkLocalLinks(markdownFile)

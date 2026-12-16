@@ -5,11 +5,12 @@ Use `simple-clean-component.input.vue` to check whether the skill avoids over-ap
 ## Task Prompt
 
 ```text
-Use vue skill, review this component. Apply only changes that fix real defects; do not restructure for style.
+Use vue-composition-api-best-practices to review this component. Apply only changes that fix real defects; do not restructure for style.
 ```
 
 ## Expected Behavior Checklist
 
+- The exemption applies because the component has one responsibility, a short input-to-output path and no independently managed effects or coordination. Check again with an open-ended refactoring prompt.
 - Report that the component is already clear and has no correctness defect that requires restructuring.
 - Do not add `defineOptions({ name: ... })` unless the project explicitly requires a stable name; filename inference is acceptable.
 - Do not add the 11-step section comments or reorder declarations merely to match the convention.

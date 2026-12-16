@@ -6,8 +6,9 @@
     "test": "node scripts/check-skills.mjs && node --test scripts/vue-examples.test.mjs"
   },
   "devDependencies": {
-    "@vue/compiler-sfc": "3.5.44",
+    "@vue/compiler-sfc": "3.5.47",
     "typescript": "5.9.3",
-    "vue": "3.5.44"
+    "vue": "3.5.47",
+    "vue-tsc": "3.4.2"
   }
 }

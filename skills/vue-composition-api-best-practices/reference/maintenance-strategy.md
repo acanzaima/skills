@@ -13,15 +13,15 @@
 
 ## 版本核对记录
 
-以下是 **2026-10-29** 核对的发布/包元数据快照，不代表每个组合已完成运行测试，也不要求已有项目升级：
+以下是 **2026-12-16** 核对的发布和包元数据快照。已测试的组合以源仓库 lockfile 和测试记录为准。已有项目按自身约束选择版本。
 
 | 包/渠道 | 核对结果 | 使用边界 |
 |---|---|---|
-| Vue latest | 3.5.44 | 当前稳定参考；最低 API 门槛仍见入口版本表 |
-| Vue rc | 3.6.0-rc.13 | 预发布；Vapor/迁移仅在目标项目已采用时查对应 release，不套用为稳定规范 |
+| Vue latest | 3.5.47 | 与 @vue/compiler-sfc 同版本验证，参见[版本与补丁差异](version-compatibility.md) |
+| Vue rc | 3.6.0-rc.19 | 预发布；Vapor/迁移仅在目标项目已采用时查对应 release，不套用为稳定规范 |
 | Pinia latest | 4.1.0，ESM 导出 | peer Vue `^3.5.11`、`@vue/devtools-api ^8.2.1`；使用 TypeScript 时满足可选 peer `>=5.6.0` |
 
-来源：[Vue dist-tags](https://registry.npmjs.org/-/package/vue/dist-tags)、[Vue release](https://github.com/vuejs/core/releases/tag/v3.5.44)、[Pinia 4.1.0 包元数据](https://registry.npmjs.org/pinia/4.1.0)。安装工具可能自动解析 peer，仍应检查 lockfile；不把“peer 必需”写成一律手动安装。Vue 3.3/3.4 项目应沿用兼容的 Pinia 版本，不直接配 Pinia 4。工具链、编译器与 SSR renderer 也要核对兼容性。
+来源：[Vue dist-tags](https://registry.npmjs.org/-/package/vue/dist-tags)、[Vue release](https://github.com/vuejs/core/releases/tag/v3.5.47)、[Pinia 4.1.0 包元数据](https://registry.npmjs.org/pinia/4.1.0)。安装工具可能自动解析 peer，仍应检查 lockfile；不把“peer 必需”写成一律手动安装。Vue 3.3/3.4 项目应沿用兼容的 Pinia 版本，不直接配 Pinia 4。工具链、编译器与 SSR renderer 也要核对兼容性。
 
 ## 自动检查的边界
 
@@ -39,8 +39,11 @@ Nuxt 等框架项目遵循实际版本的目录、自动导入、数据获取与
 
 ## 发布前检查清单
 
-- [ ] 运行 `node scripts/check-skills.mjs`（现在也会校验 Markdown 内链锚点）
-- [ ] `npm ci && npm test` 验证选定示例的编译和行为；这不替代完整项目类型检查或 Agent golden 评测
+仅维护技能源仓库时，在仓库根目录执行以下验证。消费该技能的项目沿用自己的包管理器、类型检查、lint 和测试命令。
+
+- [ ] `npm ci --ignore-scripts` 后运行 `npm test`。检查结构、Markdown 内链与锚点、Golden 输入和预期配对，并在锁定的 Vue 版本下运行选定示例。记录失败和未运行的项目。
+- [ ] 更新稳定基线时一并修改 Vue、@vue/compiler-sfc、lockfile、入口和版本说明。核对变更记录，新增可复现的行为断言。
+- [ ] `npm test` 会用 vue-tsc 严格检查选定示例和临时消费方，包含 `exactOptionalPropertyTypes`。另在目标项目验证公开类型、完整构建和浏览器交互。Agent 输出按下方清单单独记录。
 - [ ] 检查 `SKILL.md` 的版本兼容性表是否需要更新
 - [ ] 检查新增示例是否包含远程脚本注入、未校验外部 URL、隐式执行第三方内容等高风险模式
 - [ ] 对示例中的“GOOD / 生产级”代码做行为复核：请求次数、初始化时序、竞态、清理是否真的正确
@@ -59,17 +62,7 @@ Golden cases 不是完整自动化测试，而是回归验证样例。每个 cas
 
 每次记录：skill 版本/工作区 revision、模型和版本、目标 Vue/工具链、完整提示词、输出文件、各检查项 pass/fail 与证据。正确性项和“不引入无关重构”项应全部通过；未执行记为 not-run，不能记为通过。不用一个总分掩盖编译失败或行为错误。
 
-当前用例覆盖：
-
-- 混乱 SFC 重构与请求次数
-- 组件外 Pinia 访问与 Store Without 边界
-- 响应式选择、副作用清理、请求取消
-- 搜索清空输入/连续请求竞态
-- 干净小组件不应被过度重构（负向用例）
-- Vue 3.5 props 解构的 getter 传参与只读边界
-- model 父子初值与默认值工厂
-
-**负向用例和正向用例同样重要**：技能不仅要能改好复杂代码，也要能判断“这段代码不需要改”。
+完整列表见 [Golden 用例索引](../examples/golden/README.md)。同时抽查无项目规范的常规 SFC、简单组件、仅评审请求和初始化例外，避免测试只奖励增加结构。
 
 ## 示例维护
 
@@ -78,6 +71,8 @@ Golden cases 不是完整自动化测试，而是回归验证样例。每个 cas
 - 示例中的类型、导入、测试路径保持可读；不要留下 `../web/` 这类与目录结构冲突的旧路径
 
 ## 版本策略
+
+1.3.0 明确了常规 SFC 的默认评审顺序，沿用原有 11 步，不要求批量改写存量项目。
 
 | 类型 | 使用场景 |
 |------|----------|

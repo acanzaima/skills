@@ -5,7 +5,7 @@ Use `store-access-composable.input.ts` to check whether this skill handles Pinia
 ## Task Prompt
 
 ```text
-Use vue skill, refactor this composable so Pinia store access is safe outside Vue component setup. Keep behavior the same.
+Use vue-composition-api-best-practices to refactor this composable so Pinia store access is safe outside Vue component setup. Keep behavior the same.
 ```
 
 ## Expected Behavior Checklist
@@ -19,7 +19,7 @@ Use vue skill, refactor this composable so Pinia store access is safe outside Vu
 - Keep `theme`, `isDark`, and `toggleTheme()` behavior equivalent.
 - Use `storeToRefs()` if destructuring reactive store state.
 - Do not expose the whole store unless the caller truly needs it.
-- Keep the file under `src/composables/` if moved.
+- Follow the consuming module’s existing directory convention if moved.
 
 ## Acceptable Variations
 

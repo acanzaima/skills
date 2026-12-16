@@ -6,34 +6,19 @@
 
 ## 1. 目录结构示例
 
-推荐使用 Vue 语境更清晰的 `src/composables/` 组织组合式函数。
+先看目标模块。业务项目可用 `src/composables/`，组件库可就近放在能力目录，Widget 可以在自身目录组织。不要为统一名称跨包引用应用代码。目录示例见[功能提取](feature-extraction.md#目录结构示例)。
 
-```
-src/composables/
-├── business/               # 业务相关 composables
-│   ├── useDesign.ts        # 命名空间/样式前缀
-│   ├── useEmitt.ts         # 事件总线
-│   ├── useEngine.ts        # 搜索引擎
-│   ├── useI18n.ts          # 国际化
-│   ├── useLocalForage.ts   # IndexedDB 存储
-│   ├── useLocale.ts        # 语言切换
-│   ├── useNetwork.ts       # 网络状态
-│   ├── usePageIcon.ts      # 页面图标
-│   ├── useSideCategory.ts  # 侧边栏分类
-│   ├── useSuggestion.ts    # 搜索建议
-│   └── useTimeAgo.ts       # 时间格式化
-└── dom/                    # DOM 事件相关 composables
-    └── useScrollTo.ts      # 滚动定位
-```
+| 逻辑 | 默认形式 |
+|---|---|
+| 输入决定输出 | 纯函数，如 `formatDate(value)` |
+| 只做一次 DOM 操作 | 普通函数，如 `scrollToElement(target)` |
+| 创建独立实例 | 工厂，如 `createStorage(options)` |
+| 请求、序列化或存储协议 | 服务，如 `fetchUsers(params, { signal })` |
+| Vue 响应式状态、注入或生命周期 | 组合式函数，如 `useNetwork()` |
+| 跨组件共享业务不变量 | Store 及 action，必要时组合多个来源 |
+| 只服务当前 SFC 的一组操作 | [第 8、11 步局部功能](use-function-pattern.md) |
 
-**通用规则**：
-- 按功能域划分子目录（如 `business/`、`dom/`、`infrastructure/`，或沿用项目已有的目录）
-- 默认按职责组织文件；紧密相关的小函数可同文件，不把一函数一文件作为正确性要求
-- 函数名以 `use` 开头
-
----
-
-## 2. 五种设计模式
+## 2. 设计模式
 
 ### 模式 1：有状态服务
 
@@ -41,133 +26,63 @@ src/composables/
 
 ```typescript
 // composables/business/useNetwork.ts
-import { onScopeDispose, ref } from 'vue'
+import { onMounted, onUnmounted, ref } from 'vue'
 
 export function useNetwork() {
-  // 避免服务端访问 navigator；这不保证两端初始渲染一致，见下方边界
-  const isOnline = ref(
-    typeof navigator === 'undefined' ? true : navigator.onLine
-  )
-
-  if (typeof window !== 'undefined') {
-    const updateOnline = () => (isOnline.value = navigator.onLine)
-
-    window.addEventListener('online', updateOnline)
-    window.addEventListener('offline', updateOnline)
-
-    // 信息来源是全局的，但这里的 ref 和监听器属于当前调用方
-    onScopeDispose(() => {
-      window.removeEventListener('online', updateOnline)
-      window.removeEventListener('offline', updateOnline)
-    })
-  }
-
+  const isOnline = ref(true)
+  const sync = () => { isOnline.value = navigator.onLine }
+  onMounted(() => {
+    sync()
+    window.addEventListener('online', sync)
+    window.addEventListener('offline', sync)
+  })
+  onUnmounted(() => {
+    window.removeEventListener('online', sync)
+    window.removeEventListener('offline', sync)
+  })
   return { isOnline }
 }
 ```
 
-**特征**：
-- 每次调用创建独立状态和监听器，因此在 `setup()` 或 `effectScope` 内使用，并由该 scope 负责清理
-- 如果确实需要应用级单例，应把 ref 和监听器放到模块级、只初始化一次，并提供显式销毁入口；不要靠“网络状态是全局的”来省略清理
-- 在组件外调用（没有 scope）时，`onScopeDispose` 不会生效，需要调用方自行管理生命周期
-- SSR 边界：服务端默认值与客户端实际网络状态可能不同。如果模板首屏依赖 `isOnline`，两端应使用相同初始值，并在 `onMounted` 后同步实际状态；或把相关 UI 限定为客户端渲染。
+每次调用创建独立状态和监听器。服务端与客户端首屏一致，挂载后同步真实网络状态。需要在组件 setup 中调用，独立 effectScope 不触发挂载。若已有 VueUse，可按同一初值和清理契约选用现成函数。应用级单例还需显式提供销毁入口。
 
 ### 模式 2：Store 桥接
 
-用 composable 封装 store 访问，隐藏 store 内部实现细节。
+先判断是否有额外职责。简单读写用 Store，解构 state/getter 用 `storeToRefs`，绑定的 action 可以直接解构。业务不变量优先由 action 维护。
 
-```typescript
-// composables/business/usePageIcon.ts
-import { computed } from 'vue'
-import { useBusinessStoreWithOut } from '@/store/modules/business'
-
-export function usePageIcon() {
-  const businessStore = useBusinessStoreWithOut()
-
-  // 当前页面的图标列表（简化示例；带分页/新增/删除的完整版见 use-function-pattern）
-  const curPageIcons = computed(() => businessStore.getPageIcons)
-
-  function addPageIcon(icon: IconItem) {
-    businessStore.addPageIcon(icon)
-  }
-
-  function removePageIcon(id: string) {
-    businessStore.removePageIcon(id)
-  }
-
-  return { curPageIcons, addPageIcon, removePageIcon }
-}
-```
-
-```typescript
-// 需要测试隔离时，提供接受 pinia 的工厂版本
-import { computed } from 'vue'
-import type { Pinia } from 'pinia'
-import { useBusinessStore } from '@/store/modules/business'
-
-export function createPageIcon(pinia: Pinia) {
-  const businessStore = useBusinessStore(pinia)
-  const curPageIcons = computed(() => businessStore.getPageIcons)
-
-  function addPageIcon(icon: IconItem) {
-    businessStore.addPageIcon(icon)
-  }
-
-  return { curPageIcons, addPageIcon }
-}
-```
-
-**特征**：
-- 根据项目约定访问 store：组件内可用 `useXxxStore()`，组件外可传入 `pinia` 或沿用 `useXxxStoreWithOut` 封装
-- 对外暴露语义化接口，隐藏 store action 细节
-- 不维护自身状态，仅转发 store 数据
-
-**何时使用**：当多个组件需要以相同方式访问同一 store 数据，且这层封装确实新增了职责（组合多个 action、维护一致性、做数据转换）时。仅仅转发 getter/action 的包装，未必优于直接使用 store。
-
-> 如果桥接内部使用 `WithOut`（绑定全局 pinia），测试中的 `setActivePinia(createPinia())` 不会提供隔离；需要可测试时，优先让桥接接受 `pinia` 参数或提供工厂版本。
+- [useEngine](feature-extraction.md#模式-2store-桥接组合式函数) 负责页面级筛选、排序和切换。
+- [usePageIcon](use-function-pattern.md#4-store-桥接模式) 负责生成稳定 ID、校验重复与不可变写入。
+- [组件外 Store](store-without-pattern.md) 说明如何注入实例与隔离测试。不要仅为转发 getter 和 action 增加包装。
 
 ### 模式 3：生命周期感知
 
-自动在组件卸载时清理副作用。
+若已有类型化事件总线，沿用其事件映射。下面假设项目导出 `mitt<AppEvents>()` 的实例。创建时必须处于活动 scope，调用端可以提前退订。保持事件名与载荷类型关联。
 
-```typescript
-// composables/events/useEmitt.ts
+```ts
 import { onScopeDispose } from 'vue'
-import { mittBus } from '@/utils/mitt'
+import { mittBus, type AppEvents } from './events'
 
 export function useEmitt() {
-  const listeners: Array<{ event: string; handler: (...args: any[]) => void }> = []
-
-  function on(event: string, handler: (...args: any[]) => void) {
+  const stops = new Set<() => void>()
+  let disposed = false
+  function on<K extends keyof AppEvents>(event: K, handler: (payload: AppEvents[K]) => void) {
+    if (disposed) throw new Error('Scope already disposed')
     mittBus.on(event, handler)
-    listeners.push({ event, handler })
+    const off = () => {
+      if (stops.delete(off)) mittBus.off(event, handler)
+    }
+    stops.add(off)
+    return off
   }
-
-  function emit(event: string, payload?: unknown) {
-    mittBus.emit(event, payload)
-  }
-
-  // 当前 scope 销毁时自动解绑（组件内等价于卸载时）
   onScopeDispose(() => {
-    listeners.forEach(({ event, handler }) => {
-      mittBus.off(event, handler)
-    })
-    listeners.length = 0
+    disposed = true
+    stops.forEach(off => off())
   })
-
-  return { on, emit }
+  return { on, emit: mittBus.emit }
 }
 ```
 
-**特征**：
-- 使用 `onScopeDispose` 自动清理（组件内等价于卸载时）
-- 内部维护清理队列
-- 防止内存泄漏
-- keep-alive 页面停用不会触发清理；如果监听只应在可见时生效，需配合 `onDeactivated`/`onActivated`
-
-**何时使用**：涉及事件监听、定时器、DOM 事件等需要清理的副作用。
-
-> 另见：[跨功能依赖 - 模式 4：事件总线模式](cross-feature-dependencies.md#模式-4事件总线模式复杂通知的备选方案) 了解此模式在跨组件通信中的实际应用。
+KeepAlive 的停用不会销毁 scope。按需在停用时调用 off，激活时再订阅，防止重复注册。选择事件总线的条件见[跨功能依赖](cross-feature-dependencies.md#模式-4事件总线模式复杂通知的备选方案)。
 
 ### 模式 4：异步资源
 
@@ -213,114 +128,21 @@ export function useLocalForage(storeName: string) {
 
 **何时使用**：封装 IndexedDB、fetch、文件读取等异步操作。
 
-### 模式 5：参数化工具
-
-接收参数，返回计算结果或操作函数，不维护持久状态。
-
-```typescript
-// composables/business/useDesign.ts
-import variables from '@/styles/global.module.less'
-
-export function useDesign() {
-  const lessVariables = variables
-
-  const getPrefixCls = (scope: string) => {
-    return `${lessVariables.namespace}-${scope}`
-  }
-
-  return {
-    variables: lessVariables,
-    simplePrefixCls: lessVariables.miNamespace,
-    getPrefixCls
-  }
-}
-```
-
-```typescript
-// composables/dom/useScrollTo.ts
-export function useScrollTo() {
-  function scrollTo(target: HTMLElement, options?: ScrollToOptions) {
-    target.scrollIntoView({
-      behavior: 'smooth',
-      block: 'start',
-      ...options,
-    })
-  }
-
-  return { scrollTo }
-}
-```
-
-**特征**：
-- 不维护响应式状态；DOM 滚动仍是副作用，不属于纯函数
-- 参数决定返回值
-- 不需要清理
-
-**何时使用**：工具类逻辑，如样式计算、DOM 操作、格式化函数。
-
----
-
 ## 3. 参数设计原则
 
-### 单一职责参数
-
-```typescript
-// ✅ GOOD: 每个参数职责明确
-export function useLocalForage(storeName: string) { ... }
-
-// ✅ GOOD: 可选参数用 Options 模式
-export function useSuggestion(engine: string, options?: SuggestionOptions) { ... }
-```
-
-### Options 模式
-
-当参数超过 2 个时，使用 Options 对象：
-
-```typescript
-interface SuggestionOptions {
-  timeout?: number
-  maxResults?: number
-  callbackName?: string
-}
-
-export function useSuggestion(engine: string, options?: SuggestionOptions) {
-  const { timeout = 5000, maxResults = 10, callbackName } = options ?? {}
-  // ...
-}
-```
-
----
+优先表达必需的依赖和输入。可选参数多或容易混淆时使用命名 options，例如第 8 节的 timeout 和 maxResults。只需要一次取值时写明快照语义；需要跟随输入变化时接受 ref/getter 并在追踪上下文中读取。回调本身是值时切勿用 `toValue` 执行它。
 
 ## 4. 返回值设计原则
 
 ### 最小暴露原则
 
-只返回外部真正需要的：
-
-```typescript
-// ✅ GOOD: 只暴露必要的接口
-export function usePageIcon() {
-  const businessStore = useBusinessStoreWithOut()
-  const curPageIcons = computed(() => businessStore.getPageIcons)
-
-  function addPageIcon(icon: IconItem) { businessStore.addPageIcon(icon) }
-  function removePageIcon(id: string) { businessStore.removePageIcon(id) }
-
-  return { curPageIcons, addPageIcon, removePageIcon }
-}
-
-// ❌ BAD: 暴露了整个 store
-export function usePageIconRaw() {
-  const businessStore = useBusinessStoreWithOut()
-  return { businessStore } // 调用方可随意修改 store
-}
-```
+只暴露调用者需要的状态和操作。对外保留 ref 或 computed，便于解构。私有请求标识、定时器和原始 Store 留在内部。若调用方确实需要完整 Store，直接使用它。
 
 ### Ref vs Computed
 
 | 返回类型 | 使用场景 | 特征 |
 |---------|---------|------|
-| `computed` | 派生状态，依赖其他响应式源 | 只读，自动更新，有缓存 |
+| getter 形式的 `computed` | 派生状态，依赖其他响应式源 | 禁止替换 .value，返回的对象不自动深只读 |
 | `ref` | 独立状态 | 可读写 |
 | `readonly(ref)` | 只读状态，内部可修改 | 防止外部篡改 |
 
@@ -344,49 +166,22 @@ export function useSideCategory() {
 
 ## 5. 类型设计原则
 
-### 泛型约束
+### 泛型与输入约束
 
-```typescript
-// ✅ GOOD: 泛型支持不同数据类型
-export function useLocalForage(storeName: string) {
-  async function getItem<T>(key: string): Promise<T | null> { ... }
-  async function setItem<T>(key: string, value: T): Promise<void> { ... }
-  return { getItem, setItem }
+[存储示例](#模式-4异步资源)用泛型表达每个 key 的值类型。若合法输入来自固定配置，可从配置推导联合类型，给调用方补全提示。对外部提供的任意字符串先做运行时校验。
+
+```ts
+const engines = ['local', 'remote'] as const
+type EngineId = typeof engines[number]
+
+function isEngineId(value: unknown): value is EngineId {
+  return engines.some(id => id === value)
 }
-```
-
-### 输入类型严格
-
-```typescript
-// ✅ GOOD: 参数类型精确
-export function useEngine(engineType: SearchEngineType) { ... }
-
-// ❌ BAD: 参数类型过于宽泛
-export function useEngine(engineType: string) { ... }
 ```
 
 ### 返回类型推断
 
-让 TypeScript 自动推断返回类型，除非需要导出：
-
-```typescript
-// 一般不需要显式声明返回类型
-export function usePageIcon() {
-  const businessStore = useBusinessStoreWithOut()
-  const curPageIcons = computed(() => businessStore.getPageIcons)
-
-  function addPageIcon(icon: IconItem) { businessStore.addPageIcon(icon) }
-  function removePageIcon(id: string) { businessStore.removePageIcon(id) }
-
-  // TypeScript 自动推断返回 { curPageIcons: ComputedRef<...>, addPageIcon: (...) => void, ... }
-  return { curPageIcons, addPageIcon, removePageIcon }
-}
-
-// 如果其他模块需要使用返回值类型，用 ReturnType 类型工具
-export type PageIconReturn = ReturnType<typeof usePageIcon>
-```
-
----
+局部函数优先推断。复用推断结果时用 `ReturnType<typeof usePageIcon>`。发布公共包时检查生成的 .d.ts 不泄漏内部路径和实现类型，需要稳定边界时显式声明公开接口。泛型 `getItem<T>` 不能证明存储中的数据符合 T，外部数据先按 unknown 解析和校验。
 
 ## 6. 错误处理原则
 
@@ -419,9 +214,9 @@ export function useBackup() {
 ### 放在 Composable 中
 
 - 可复用的状态逻辑
-- 与特定 UI 无关的数据转换
-- Store 访问桥接
-- 浏览器 API 封装
+- 需要随输入变化的派生状态，纯转换另用普通函数
+- 具有独立职责的 Store 桥接
+- 依赖 Vue 生命周期的浏览器 API 封装
 
 ### 放在组件中
 
@@ -429,113 +224,85 @@ export function useBackup() {
 - 仅当前组件使用的 UI 状态（如弹窗开关）
 - DOM 直接操作（通过 ref）
 
-```typescript
-// ✅ 放 composable：可复用的搜索引擎逻辑
-// composables/business/useEngine.ts
-export function useEngine() {
-  const businessStore = useBusinessStoreWithOut()
-  const currentEngine = computed(() => businessStore.getSearchEngine)
-  function switchEngine() { ... }
-  return { currentEngine, switchEngine }
-}
-
-// ✅ 放组件：仅当前组件使用的弹窗状态
-<script setup lang="ts">
-const dialogVisible = ref(false)
-const openDialog = () => (dialogVisible.value = true)
-</script>
-```
-
----
+仅供当前组件使用的开关可以直接用 `const visible = ref(false)`。需要跨实例管理焦点、键盘和清理时再提取为组合式函数。
 
 ## 8. 完整示例：带并发处理的 Composable
 
 ```typescript
-// composables/business/useSuggestion.ts
-import { onScopeDispose, ref } from 'vue'
-import { useEngine } from './useEngine'
-import { SUGGESTION_TIMEOUT } from '@/constants'
+import { onScopeDispose, ref, watch, type Ref } from 'vue'
 
-interface SuggestionOptions {
-  timeout?: number
-  maxResults?: number
+interface Engine {
+  id: string
+  fetchSuggestions(query: string, options: { signal: AbortSignal }): Promise<string[]>
 }
 
-export function useSuggestion(options?: SuggestionOptions) {
-  const { currentEngine } = useEngine()
-  const { timeout = SUGGESTION_TIMEOUT, maxResults = 10 } = options ?? {}
-
-  // 状态
+export function useSuggestion(
+  engine: Readonly<Ref<Engine>>,
+  { timeout = 5000, maxResults = 10 } = {}
+) {
   const suggestions = ref<string[]>([])
   const loading = ref(false)
-  let controller: AbortController | null = null
-  let requestId = 0
+  const error = ref<unknown>(null)
+  let active: AbortController | undefined
+  let disposed = false
 
-  async function fetch(keyword: string) {
-    const q = keyword.trim()
-    const current = ++requestId
-
-    // 先让旧请求失效，再处理空输入：
-    // 否则清空搜索框后，旧请求仍可能回填过期建议
-    controller?.abort()
-    controller = null
-
-    if (!q) {
-      suggestions.value = []
-      loading.value = false
-      return
-    }
-
-    const ac = new AbortController()
-    controller = ac
-    loading.value = true
-
-    try {
-      // 通过可信 API 或后端代理获取建议，避免在客户端执行第三方脚本。
-      const data = await currentEngine.value.fetchSuggestions(q, {
-        signal: ac.signal,
-        timeout
-      })
-
-      // 只有最新请求可以提交结果；防止请求忽略 abort 时回填旧数据
-      if (current !== requestId) return
-      suggestions.value = data.slice(0, maxResults)
-    } catch (error) {
-      if ((error as DOMException).name !== 'AbortError' && current === requestId) {
-        suggestions.value = []
-      }
-    } finally {
-      // 旧请求的 finally 不能改掉新请求的 loading
-      if (current === requestId) loading.value = false
-    }
+  function clear() {
+    const previous = active
+    active = undefined
+    previous?.abort()
+    suggestions.value = []
+    error.value = null
+    loading.value = false
   }
 
-  // 组件卸载或 scope 销毁时取消在途请求
+  // 引擎由调用方提供，切换时即使没有再次输入也要让旧结果失效
+  watch([engine, () => engine.value.id], clear, { flush: 'sync' })
   onScopeDispose(() => {
-    requestId++
-    controller?.abort()
-    controller = null
+    disposed = true
+    clear()
   })
 
-  return { suggestions, loading, fetch }
+  async function search(keyword: string) {
+    if (disposed) return
+    clear()
+    const query = keyword.trim()
+    if (!query) return
+    const controller = new AbortController()
+    const { signal } = controller
+    active = controller
+    loading.value = true
+    const timer = setTimeout(() => controller.abort(new Error('Search timed out')), timeout)
+    try {
+      // 适配器可能忽略 abort。超时和主动取消都应结束等待。
+      const cancelled = new Promise<never>((_, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+      })
+      const data = await Promise.race([
+        engine.value.fetchSuggestions(query, { signal }),
+        cancelled
+      ])
+      if (active === controller) suggestions.value = data.slice(0, maxResults)
+    } catch (cause) {
+      if (active === controller) error.value = cause ?? new Error('Search failed')
+    } finally {
+      clearTimeout(timer)
+      if (active === controller) {
+        active = undefined
+        loading.value = false
+      }
+    }
+  }
+  return { suggestions, loading, error, search, clear }
 }
 ```
 
-这个示例综合了多种模式：
-- **Options 模式**：可配置超时和最大结果数
-- **异步资源**：loading 状态管理
-- **并发正确性**：先失效旧请求，再用 request id 只允许最新请求提交结果和修改 loading
-- **安全边界**：通过可信 API 或后端代理获取第三方建议，不在客户端注入远程脚本
-- **最小暴露**：只返回 suggestions、loading、fetch
-- **错误处理**：超时降级为空列表；销毁时取消在途请求
+在组件 setup 或活动 scope 同步调用。这里的 engine 是由调用者提供的稳定适配器 ref。切换引擎、关闭建议或修改查询条件时作废旧请求。其他上下文（账号、权限、开关）变化时，由调用者同步调用 clear。示例约定新查询会清空旧建议，超时返回空列表并暴露错误。若已有接口采用保留旧结果或不同的方法签名，沿用原契约。
 
-> `AbortController` + `try/finally` 本身不足以处理竞态：被取消的请求也会进入 `finally`。必须配合“当前请求标识”或“只有 controller 仍是自己时才更新状态”的判断。
-
----
+`clear` 先移除提交权限，再 abort。主动取消时旧 catch 和 finally 均不得写入；超时仍属于当前请求，应暴露错误。底层服务仍须尽量响应 signal 并释放资源。并发策略与测试场景见[请求并发](watchers-and-lifecycle.md#先确定并发语义)。
 
 ## 9. 测试 Composable
 
-Composable 不是“纯函数”：它可能注册生命周期、监听器和异步副作用。但它的公开接口（返回的 ref/computed/方法）通常可以独立测试。推荐使用 **Vitest + @vue/test-utils**。响应式 effect 和 `onScopeDispose` 可用 `effectScope` 隔离；含组件生命周期或注入依赖时，使用测试宿主组件实际挂载和卸载。
+Composable 不是“纯函数”：它可能注册生命周期、监听器和异步副作用。但它的公开接口（返回的 ref/computed/方法）通常可以独立测试。优先使用项目现有工具。以下测试以 Vitest + @vue/test-utils 为例。响应式 effect 和 `onScopeDispose` 可用 `effectScope` 隔离；含组件生命周期或注入依赖时，使用测试宿主组件实际挂载和卸载。
 
 ### 测试纯计算型 Composable
 
@@ -559,6 +326,8 @@ describe('useDesign', () => {
 ```
 
 ### 测试有状态 Composable
+
+下面假设测试配置按 baidu、google、sogou 排序，初始启用全部且选中 baidu。实际项目应显式准备配置和 Store 初值，另测空列表与当前引擎被移除。以下示例不依赖插件。
 
 > 下面测试对应[功能提取中的 useEngine](feature-extraction.md#模式-2store-桥接组合式函数)，它调用标准 `useAppStore()`，可用 active pinia 隔离。若实际实现绑定 `WithOut` 全局实例，应先改成显式 pinia 参数/工厂再测试，不能照抄这个 beforeEach。
 
@@ -597,42 +366,31 @@ describe('useEngine', () => {
 
 ### 测试含生命周期的 Composable
 
-```typescript
-// composables/business/__tests__/useNetwork.test.ts
-import { describe, it, expect, vi, afterEach } from 'vitest'
-import { effectScope } from 'vue'
+以下在配置了 DOM 的 Vitest 中挂载真实组件，同时验证卸载后派发事件不再更新状态。仅 spy removeEventListener 无法证明传入的 handler 与原来相同。
+
+```ts
+import { mount } from '@vue/test-utils'
+import { it, expect, vi } from 'vitest'
 import { useNetwork } from '../useNetwork'
 
-describe('useNetwork', () => {
-  afterEach(() => {
-    vi.restoreAllMocks()
-  })
-
-  it('should update when going offline', () => {
-    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true)
-
-    const scope = effectScope()
-    const { isOnline } = scope.run(() => useNetwork())!
-
-    expect(isOnline.value).toBe(true)
-
-    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+it('tracks the network only while mounted', () => {
+  const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  try {
+    const host = mount({ setup: useNetwork, render: () => null })
+    try {
+      expect(host.vm.isOnline).toBe(false)
+      online.mockReturnValue(true)
+      window.dispatchEvent(new Event('online'))
+      expect(host.vm.isOnline).toBe(true)
+    } finally {
+      host.unmount()
+    }
+    online.mockReturnValue(false)
     window.dispatchEvent(new Event('offline'))
-    expect(isOnline.value).toBe(false)
-
-    scope.stop()
-  })
-
-  it('should remove listeners when the scope is disposed', () => {
-    const removeSpy = vi.spyOn(window, 'removeEventListener')
-    const scope = effectScope()
-
-    scope.run(() => useNetwork())
-    scope.stop()
-
-    expect(removeSpy).toHaveBeenCalledWith('online', expect.any(Function))
-    expect(removeSpy).toHaveBeenCalledWith('offline', expect.any(Function))
-  })
+    expect(host.vm.isOnline).toBe(true)
+  } finally {
+    online.mockRestore()
+  }
 })
 ```
 
@@ -667,35 +425,7 @@ describe('useLocalForage', () => {
 
 ### 测试 Store Bridge Composable
 
-Store Bridge 的测试隔离取决于它如何拿到 pinia：
-
-- 内部使用 `useXxxStore(pinia)` 或工厂版本 → 测试传入 `createPinia()`
-- 内部使用 `useXxxStoreWithOut()`（绑定全局实例）→ `setActivePinia(createPinia())` **不会隔离**，应改为工厂/参数注入，或只测试不依赖 store 的纯逻辑
-
-```typescript
-// composables/business/__tests__/usePageIcon.test.ts
-import { describe, it, expect } from 'vitest'
-import { createPinia } from 'pinia'
-import { createPageIcon } from '../usePageIcon'
-
-describe('createPageIcon', () => {
-  it('should add page icon', () => {
-    const pinia = createPinia()
-    const { addPageIcon, curPageIcons } = createPageIcon(pinia)
-
-    addPageIcon({
-      label: '测试',
-      url: 'https://example.com',
-      icon: 'test-icon',
-      iconType: 'online',
-      type: 'icon'
-    })
-
-    expect(curPageIcons.value.length).toBe(1)
-    expect(curPageIcons.value[0].label).toBe('测试')
-  })
-})
-```
+使用真实的 Store 或依赖替身验证业务不变量，例如 [usePageIcon](use-function-pattern.md#4-store-桥接模式) 的稳定 key、重复 key、删除后新增及输入对象不被修改。每个测试持有独立实例；若依赖插件，先把 Pinia 安装到宿主 app 再创建 Store。硬编码全局实例的 WithOut 不会被 setActivePinia 隔离。
 
 ### 测试原则
 
@@ -706,21 +436,7 @@ describe('createPageIcon', () => {
 | Mock 副作用 | 网络请求、浏览器 API 用 `vi.spyOn` / `vi.mock` 隔离 |
 | 覆盖边界情况 | 空输入、异常路径、极限值、请求竞态（清空输入、连续请求、卸载） |
 | 测试异步行为 | 用 `async/await` + 断言 `loading` 状态变化；用可控 Promise 控制完成顺序 |
-| 作用域隔离 | `watch`、`computed`、`onScopeDispose` 可用 `effectScope()` 包裹，结束时 `scope.stop()` |
+| 作用域隔离 | 对 watcher 和 onScopeDispose 验证 stop 后的可观察行为。不要假设仍被持有的 computed 冻结。 |
 | 组件生命周期与注入 | 含 `onMounted`、`onUnmounted` 或组件注入依赖时，用测试宿主组件调用 composable，提供所需依赖并实际 mount/unmount；独立 `effectScope` 不创建组件实例，也不触发这些钩子 |
 
-**目录结构建议：**
-
-```
-src/composables/
-├── business/
-│   ├── __tests__/           # 测试文件目录
-│   │   ├── useDesign.test.ts
-│   │   ├── useEngine.test.ts
-│   │   ├── useNetwork.test.ts
-│   │   ├── usePageIcon.test.ts
-│   │   └── useLocalForage.test.ts
-│   ├── useDesign.ts
-│   ├── useEngine.ts
-│   └── ...
-```
+将测试放到项目现有测试目录。DOM 用例需要浏览器或已配置 DOM 环境。技能维护者参见[验证说明](maintenance-strategy.md#发布前检查清单)。

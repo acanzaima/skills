@@ -8,16 +8,7 @@
 
 ## 问题：判断标准不是“文件位置”
 
-Pinia 的 `useStore()` 在调用时会按顺序寻找 pinia：
-
-1. 当前组件注入上下文（`inject`）；
-2. 全局 `activePinia`。
-
-两者都没有时才会抛错：
-
-```
-Error: "getActivePinia()" was called but there was no active Pinia.
-```
+一般调用中，显式传入的实例优先。未传参时会尝试注入上下文与 active Pinia。即便没有抛错，也要确认使用的是本次请求或应用的实例。参考 [Pinia 组件外使用](https://pinia.vuejs.org/core-concepts/outside-component-usage.html)。
 
 因此，是否报错取决于**调用时机和实例归属**，而不是代码写在 `.vue` 还是 `.ts` 文件里：
 
@@ -40,6 +31,19 @@ Error: "getActivePinia()" was called but there was no active Pinia.
 | 组件外，调用方能拿到 pinia | `useAppStore(pinia)` 或工厂函数 | 实例归属明确，可测试、可 SSR |
 | 单应用 SPA，确认不需要请求级隔离 | 可使用 `activePinia`，或项目封装的 `WithOut` | 少写样板，但接受全局单例 |
 | SSR / 多应用 / 测试 | 显式 `pinia` 参数 | 避免跨请求、跨应用状态污染 |
+
+## 插件和首次创建时序
+
+显式传入实例解决了 Store 归属。还要检查首次调用发生在何时。例如持久化、审计或自定义属性依赖插件时，先完成所有注册和安装，再创建对应 Store。
+
+```ts
+const pinia = createPinia()
+pinia.use(persistPlugin)
+app.use(pinia)
+const settings = useSettingsStore(pinia)
+```
+
+[Pinia 插件](https://pinia.vuejs.org/core-concepts/plugins.html)不会追溯应用到已创建的 Store。检查模块顶层调用、国际化、路由守卫、SSR 初始化和测试 beforeEach。对照两个 Store 分别在安装前后首次创建，断言插件执行次数和实例身份。没有插件依赖的提前读取无需机械重排。纯类型扩展不代表运行时已经安装插件。
 
 ## Store Without 约定（项目封装）
 
@@ -176,7 +180,7 @@ export async function migrateOnlineIcons() {
 - [ ] 导出 `useXxxStoreWithOut` 函数，内部调用 `useXxxStore(store)`
 - [ ] 从 `@/store` 导入全局 `store` 实例
 - [ ] WithOut 函数放在文件底部，紧跟标准函数之后
-- [ ] 不要在 `.vue` 组件中调用 WithOut
+- [ ] setup 同步调用优先使用当前注入的实例，不能仅凭文件后缀决定
 - [ ] SSR/多应用项目不要使用这个约定，改用显式 `pinia` 参数
 
 ## 为什么优先 `useXxxStore(pinia)`？
@@ -189,6 +193,8 @@ export async function migrateOnlineIcons() {
 `WithOut` 只适合作为已有项目的兼容封装；在陌生项目里不要主动引入。
 
 ## storeToRefs 注意事项
+
+直接读取 `store.theme` 不必解构。[Pinia 的 action 已绑定实例](https://pinia.vuejs.org/core-concepts/#destructuring-from-a-store)，可以直接 `const { toggleTheme } = store`。`storeToRefs` 用于响应式 state/getter 和插件添加的响应式属性。
 
 `useXxxStoreWithOut()` 返回的是 store 实例，如需解构响应式属性，仍需使用 `storeToRefs`：
 

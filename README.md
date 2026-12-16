@@ -47,17 +47,16 @@ openclaw skills install vue-composition-api-best-practices
 
 ### 按项目取用
 
-这是一份**参考库**，不是要求所有项目全盘套用的统一规范：
+常规 SFC 默认按 [11 步顺序](skills/vue-composition-api-best-practices/reference/sfc-code-organization.md) 编写、重构和评审。新项目也适用。读顶部就能定位输入、输出、依赖和功能入口，再按需展开实现。
 
-- 有相同约定的项目可以完整采用（11 步排序、SFC 内 `useXxx`、`WithOut`、`useEmitt` 等）
-- 没有这些约定的项目，只采用通用语义（类型化 props/emits、清理、竞态、`storeToRefs`、`shallowRef`）也很有价值
-- 已有项目优先沿用既有约定；新项目、尚无约定的模块，或用户明确要求时，可按职责和复杂度选用这些模式
-- 局部修复默认最小改动，不顺带引入新约定；选择模式时仍需满足对应 reference 的运行时与生命周期前提
+- 只保留实际用到的步骤。简单、单一职责且没有独立副作用的组件可以直接组织代码。
+- 模块明文规范和必要的初始化顺序优先，局部修复不顺带整理全文件。评审时将行为缺陷与组织建议分开。
+- `WithOut`、`useEmitt`、Store 桥接、目录名称按项目情况选择。Vue 3.3+ 的能力和稳定验证基线见[版本说明](skills/vue-composition-api-best-practices/reference/version-compatibility.md)。
 
 ## 可用 Skills
 
 | Skill | 适用场景 | 描述 |
 |-------|---------|------|
-| **vue-composition-api-best-practices** | Vue 3 + Composition API + TypeScript | 响应式正确性、请求竞态与清理、props/model 类型契约、SSR 与 Pinia 实例边界；按需参考组合式函数设计、性能优化和团队代码组织约定 |
+| **vue-composition-api-best-practices** | Vue 3 + Composition API + TypeScript | 响应式正确性、请求竞态与清理、props/model 类型契约、SSR 与 Pinia 实例边界；11 步 SFC 评审规范、组合式函数设计和组件库契约 |
 
-维护验证：运行 `npm ci`、`npm test`，检查文档结构和选定示例的编译/行为。Golden 输入故意包含缺陷，需按[用例清单](skills/vue-composition-api-best-practices/examples/golden/README.md)另行评测 Agent 输出；自动测试通过不代表 golden 评测已执行。
+维护技能源仓库时运行 `npm ci --ignore-scripts` 和 `npm test`，检查文档结构、用例配对以及选定示例的类型、编译与行为。Agent 输出需按[评审用例](skills/vue-composition-api-best-practices/examples/golden/README.md)另行评测。

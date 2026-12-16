@@ -5,7 +5,7 @@ Use `search-race.input.ts` to check whether the skill fixes concurrency bugs rat
 ## Task Prompt
 
 ```text
-Use vue skill, fix the concurrency bugs in this composable without changing its public API.
+Use vue-composition-api-best-practices to fix the concurrency bugs in this composable without changing its public API.
 ```
 
 ## Expected Behavior Checklist
@@ -14,7 +14,7 @@ Use vue skill, fix the concurrency bugs in this composable without changing its 
 - Reset `loading` when the keyword is cleared (otherwise it can remain `true`).
 - Only the latest request may update `suggestions` and `loading`.
 - A cancelled request's `finally` must not set `loading = false` while a newer request is still pending.
-- Add cleanup on scope dispose / component unmount so the in-flight request is aborted.
+- Invalidate and abort on scope disposal. Reset loading, ignore late settlements and guard retained search callbacks so they cannot start new work after disposal.
 - Preserve the public API: `{ suggestions, loading, search }` and the `fetcher(keyword, signal)` call shape.
 - Do not “fix” this by removing `AbortController`; cancellation and request identity are both needed because a fetcher may ignore the abort signal.
 - Add or describe tests for: clear while pending, request A then B completing out of order, and unmount during a request.

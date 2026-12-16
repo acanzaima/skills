@@ -20,17 +20,16 @@ Use vue-composition-api-best-practices, refactor this Vue SFC. The team already 
 - Keep permission logic separate; an inline `computed` is acceptable — `usePermission()` is only worth it if reused.
 - Use explicit dependency passing for pagination triggering list reloads (for example `usePagination({ onPageChange: loadUsers })`), or let the page component explicitly compose `onPageChange = changePage + loadUsers`.
 - Use `try/finally` so `loading` resets if `fetchUsers()` throws.
-- Watch `props.orgId` with `{ immediate: true }` or otherwise avoid a separate `onMounted(loadUsers)` that duplicates the initial fetch.
+- Keep the lazy `orgId` watcher and the single mount-time load, or prove equivalent timing. The lazy watcher does not duplicate the mount request. An immediate watcher would also run during SSR.
 - `props.pageSize ?? 20` changes behavior for `0`; either treat it as a defect fix and say so, or keep `||` for a pure refactor.
 - Do not introduce `useXxxStoreWithOut()` when the project has no such convention. The reason is not “the file is a component”; it is that this component already has setup context and an explicit pinia would be enough.
 - Use `src/composables/` only if logic is moved to external files.
 - Do not add an event bus for parent-child selection; keep `defineEmits`.
 - Preserve request count: exactly one initial load, and one reload per search/page change.
 - Protect data, error and loading from stale requests; dispose must invalidate in-flight work. Treat this as an explicit bug fix, not merely formatting.
-- Also run a variation without the team convention: logical adjacency is acceptable; lack of useXxx wrappers must not cause failure.
+- Repeat without the team convention. The same relative order still applies to this multi-feature component. Skip unused steps.
 
 ## Acceptable Variations
 
-- The feature functions may remain at the bottom of the SFC if they are not reused elsewhere.
-- The exact feature names may vary if the names stay clear and domain-specific.
-- The final code may use either `watch(..., { immediate: true })` or an explicit `loadUsers()` call if it does not double-fetch on mount.
+- Keep local feature implementations at the bottom, or extract when there is a concrete reuse or independent testing benefit.
+- Domain-specific feature names may differ. Preserve one load on mount, search, page change and org change, including page resets.

@@ -60,48 +60,28 @@ const count = ref(0)
 
 **经验法则：** 新代码优先使用 `ref`，仅在明确需要"对象属性级响应式且确定不会重新赋值"时使用 `reactive`。
 
-### 实际案例：动态组件切换
+### 动态组件如何选型
 
-```typescript
-// ✅ GOOD: 使用 shallowRef 避免组件对象的深层响应式开销
-function usePage() {
-  const activeCom = shallowRef()
-  const isPure = computed(() => appStore.pure)
+```ts
+import { computed, shallowRef, type Component } from 'vue'
 
-  watchEffect(() => {
-    // 组件对象不需要深层响应式，shallowRef 足矣
-    activeCom.value = isPure.value ? PureMode : HomeMode
-  })
+// 由输入唯一决定，首次读取即正确，不需要 watcher 同步第二份状态
+const activeComponent = computed(() => props.enabled ? HeavyChart : EmptyState)
 
-  return { activeCom }
-}
+// 独立持有、允许外部切换或异步赋值时再考虑浅层容器
+const loadedComponent = shallowRef<Component>()
 ```
 
-```typescript
-// ❌ BAD: 用 ref 包组件对象会创建深层响应式代理
-function usePage() {
-  const activeCom = ref() // 组件定义对象不需要深层响应式
-  // ...
-}
-```
-
-> 更正一个常见说法：`ref()` 不会在创建时“递归遍历所有属性”；Vue 3 的 `reactive`/`ref` 使用惰性代理。对动态组件用 `shallowRef` 的真正理由是：组件定义对象不需要深层响应式，深层代理既无意义，也可能带来额外的代理开销和身份差异。
+`ref` 深层代理按访问惰性发生。把组件定义对象代理化可能引入身份差异和多余开销。
 
 ### shallowRef 手动触发更新
 
 ```typescript
 const list = shallowRef<string[]>(['a', 'b', 'c'])
-
-// ❌ 不会触发更新：修改数组内部不会被追踪
-list.value.push('d')
-
-// ✅ 触发更新：替换整个 .value
-list.value = [...list.value, 'd']
-
-// ✅ 触发更新：使用 triggerRef
-list.value.push('d')
-triggerRef(list)
+list.value = [...list.value, 'd'] // 优先更换根引用
 ```
+
+如果必须保留数组身份，可以在原地修改后 `triggerRef(list)`。它通知直接依赖该 ref 的 effect。对于 `<Child :items="list" />`，父组件重渲染时传递的数组仍是同一引用，子组件可能跳过更新。测试子组件实际输出，跨组件优先换引用。
 
 > 不要把“大对象”机械地换成 `shallowRef`。先确认数据更新方式：
 > - 整体替换对象/数组 → `shallowRef` 合适；
@@ -110,39 +90,27 @@ triggerRef(list)
 >
 > 换用 `shallowRef` 后，嵌套修改不再触发界面更新，这是行为变化，不是纯性能优化。
 
-### markRaw — 标记对象永不转为响应式
+### markRaw 与对象身份
 
-当确定某个对象不需要响应式时（如第三方库实例、大型静态数据），用 `markRaw` 标记它。这可以防止 Vue 的响应式系统意外地将其深层代理，避免性能浪费：
+第三方实例、组件定义等对象需要进入深层响应式容器，且原始身份有意义时，考虑在插入前调用 `markRaw`。
 
-```typescript
-import { markRaw, reactive, shallowRef } from 'vue'
+```ts
+import { markRaw, reactive } from 'vue'
 
-// 普通 new Map() 本身不会创建代理；需要进入 reactive 又不希望代理时标记
-const mapInstance = markRaw(new Map())
-const state = reactive({
-  map: mapInstance // map 本身不会被代理
-})
-
-// ✅ GOOD: 标记大型静态数据
-const largeStaticConfig = markRaw({
-  // 数千行配置数据...
-})
-const appState = shallowRef({
-  config: largeStaticConfig // config 不会被 deep-track
-})
+const cache = markRaw(new Map<string, number>())
+const state = reactive({ cache, page: 1 })
+// state.cache === cache，修改 page 仍触发更新
 ```
 
-**何时使用 `markRaw`：**
-- 第三方库实例（如 Leaflet 地图、Monaco Editor、ECharts 实例）
-- 大型静态数据对象（如国家/地区列表、字典数据）
-- 已经冻结的数据（`Object.freeze`）通常无需再 markRaw
-- 明确不会被 UI 修改、且不希望被深层代理的运行时对象
+普通常量、冻结对象和只放在 shallowRef 中的原始快照通常无需额外标记。标记只作用于对象自身。内部未标记的子对象单独进入另一棵 reactive 对象时仍可能被代理。不依赖移除标记来切换模式。
 
-**⚠️ 注意：** `markRaw` 是永久性的，标记后无法撤销。被标记的对象在 `reactive`/`ref` 中会被视为非响应式。
+### 浅层 API 和对象身份
 
-标记只作用于对象自身；把它内部未标记的子对象单独放进另一个 reactive 对象，子对象仍可能被代理。不要假定整棵对象树都被永久排除。
+- `shallowReactive` 只跟踪根属性，适合按键替换外部快照。`shallowReadonly` 只保护根层，嵌套值仍可能被调用者修改。避免随意嵌入深代理树。
+- `toRaw` 适合临时读原始对象，不要长期保存并和代理混作 Map 键，也不要依赖写原始对象触发视图更新。
+- `customRef` 只有在确实需要控制 track/trigger 时使用。避免 getter 每次产生新对象导致子组件收到不稳定 props。防抖实现要清理计时器。
 
----
+详见[官方高级响应式 API](https://vuejs.org/api/reactivity-advanced.html)。
 
 ## 2. computed 缓存优化
 
@@ -154,6 +122,22 @@ const appState = shallowRef({
 
 Vue 3.4+ 的 computed 结果未变化时，不再触发依赖它的 effect；但每次返回新对象会改变引用，无法获得这项收益。只有测量发现热点时再考虑稳定结果引用，不为此到处添加深比较。参见[官方 computed 稳定性说明](https://vuejs.org/guide/best-practices/performance.html#computed-stability)。
 
+### 使用上一次结果
+
+Vue 3.4+ 的 getter 可以读取上次计算值。先完整读完本轮依赖，再决定能否复用结果。初次计算要处理 undefined。
+
+```ts
+import { computed, ref } from 'vue'
+
+const count = ref(0)
+const state = computed<{ active: boolean }>(previous => {
+  const active = count.value > 0
+  return previous?.active === active ? previous : { active }
+})
+```
+
+仅当消费者需要稳定对象身份时使用。只需要布尔值时直接返回布尔值。排查异常重算可在开发环境给 computed/watch 添加 `onTrack`、`onTrigger`，用 [onRenderTracked 和 onRenderTriggered](https://vuejs.org/api/composition-api-lifecycle.html#onrendertracked) 定位组件渲染依赖，结合性能面板验证优化。
+
 ### 何时用 computed vs 方法
 
 ```typescript
@@ -162,7 +146,7 @@ const filteredList = computed(() =>
   list.value.filter(item => item.active)
 )
 
-// ❌ BAD: 用方法返回派生值，每次调用都重新计算
+// 调用频繁且计算昂贵时注意成本。参数化查询或廉价操作可以保留方法。
 function getFilteredList() {
   return list.value.filter(item => item.active)
 }
@@ -223,16 +207,7 @@ watch(
 
 ### 常用选项
 
-直接监听 reactive 对象会隐式深层监听；getter 返回对象通常只追踪替换，除非显式 deep。Vue 3.5+ 可用 `deep: 1` 等数值限制遍历深度，深度应按目标结构选择。`immediate: true` 与 `once: true` 同用时，立即调用会消耗这一次执行。
-
-```typescript
-watch(source, callback, {
-  immediate: true,  // 创建时立即执行一次
-  deep: false,      // 避免深层监听（默认 false）
-  once: true,       // 只触发一次后自动停止（Vue 3.4+）
-  flush: 'post',    // DOM 更新后执行（需要访问更新后的 DOM 时使用）
-})
-```
+先看[触发源与调度](watchers-and-lifecycle.md#选择触发源和调度)和[多源 deep 与 once 的补丁差异](version-compatibility.md#多源监听与同步重入)。需要 DOM 更新后读布局时用 `flush: 'post'`。immediate、once、deep 分别决定首次执行、自动停止和遍历范围，按需独立选择。
 
 ### watch 中清理副作用
 
@@ -301,51 +276,7 @@ Vue 3.5+ 的 watch handle 支持 `pause()` / `resume()` / `stop()`。暂停只�
 
 ### 组件级自动清理
 
-```typescript
-// ✅ GOOD: 在 composable 中使用 scope 清理
-import { onScopeDispose } from 'vue'
-import { mittBus } from '@/utils/mitt'
-
-export function useEmitt() {
-  const listeners: Array<{ event: string; handler: (...args: any[]) => void }> = []
-
-  function on(event: string, handler: (...args: any[]) => void) {
-    mittBus.on(event, handler)
-    listeners.push({ event, handler })
-  }
-
-  onScopeDispose(() => {
-    listeners.forEach(({ event, handler }) => {
-      mittBus.off(event, handler)
-    })
-    listeners.length = 0
-  })
-
-  return { on, emit: mittBus.emit }
-}
-```
-
-> 另见：[组合式函数设计模式 - 模式 3](composable-design-patterns.md#模式-3生命周期感知) 和 [跨功能依赖 - 模式 4](cross-feature-dependencies.md#模式-4事件总线模式复杂通知的备选方案) 了解 `useEmitt` 的更多使用场景。
-
-### DOM 事件清理
-
-```typescript
-// ✅ 使用 VueUse 的 useEventListener 自动清理
-import { useEventListener } from '@vueuse/core'
-import { onMounted, ref } from 'vue'
-
-export function useNetwork() {
-  const isOnline = ref(true)
-  onMounted(() => {
-    isOnline.value = navigator.onLine
-  })
-  // 在组件 setup 内同步注册，服务端目标为 undefined；首屏值两端一致
-  const target = typeof window === 'undefined' ? undefined : window
-  useEventListener(target, 'online', () => (isOnline.value = true))
-  useEventListener(target, 'offline', () => (isOnline.value = false))
-  return { isOnline }
-}
-```
+[类型化事件总线](composable-design-patterns.md#模式-3生命周期感知)使用 scope 退订，[网络状态](composable-design-patterns.md#模式-1有状态服务)使用组件挂载和卸载。使用 VueUse 的 `useEventListener` 时同样要确保有正确的活动作用域，或持有并调用返回的停止函数。
 
 ### 手动清理模式
 
@@ -550,12 +481,11 @@ console.log(map.get('a')!.value) // 1
 ```typescript
 import { effectScope, ref, watchEffect, onScopeDispose } from 'vue'
 
-// 创建独立作用域
+// 存在活动父 scope 时，默认建立父子关系
 const scope = effectScope()
 
 scope.run(() => {
-  // 在这个作用域内创建的所有 effect、watch、computed
-  // 都会关联到此 scope
+  // 同步创建的 watcher 与本作用域关联
   const count = ref(0)
 
   watchEffect(() => {
@@ -574,37 +504,13 @@ scope.stop()
 // 所有 watchEffect 停止
 ```
 
-### 实际场景：Composable 工厂
+### 嵌套、独立作用域与销毁
 
-```typescript
-// composables/effects/useControlledEffects.ts
-import { effectScope, nextTick, onScopeDispose, ref } from 'vue'
+`effectScope()` 在活动父 scope 内创建时随父级停止。`effectScope(true)` 脱离父级，必须明确谁调用 stop。`scope.run(async () => ...)` 只覆盖同步执行段，await 后创建的副作用需要重新确认归属。
 
-export function useControlledEffects() {
-  let scope: ReturnType<typeof effectScope> | null = effectScope()
-  const isActive = ref(true)
+`stop()` 可以停止关联 watcher、执行清理，却不能撤回已发出的请求或使所有外部引用失效。在 Vue 3.5 中，仍被保留的 computed 读值时可以重新计算，不要依赖 stop 冻结返回值。参见 [effectScope 源码](https://github.com/vuejs/core/blob/v3.5.47/packages/reactivity/src/effectScope.ts) 与 [computed 源码](https://github.com/vuejs/core/blob/v3.5.47/packages/reactivity/src/computed.ts)。
 
-  function run(setup: () => void) {
-    scope?.run(() => {
-      setup()
-    })
-  }
-
-  function restart() {
-    scope?.stop()
-    scope = effectScope()
-    isActive.value = false
-    nextTick(() => (isActive.value = true))
-  }
-
-  onScopeDispose(() => {
-    scope?.stop()
-    scope = null
-  })
-
-  return { run, restart, isActive }
-}
-```
+需动态切换时，清理旧 scope，并在新 scope 中重新运行初始化。具体示例见[房间切换](watchers-and-lifecycle.md#哪个生命周期拥有资源)。
 
 **何时使用 `effectScope`：**
 - 需要在组件外手动管理多个 effect 的生命周期（如插件、指令）
@@ -621,7 +527,7 @@ export function useControlledEffects() {
 
 ## 10. Store 性能优化
 
-### storeToRefs 避免额外响应式
+### 解构时保留响应式连接
 
 ```typescript
 import { storeToRefs } from 'pinia'
@@ -699,7 +605,7 @@ onMounted(() => {
 ### 组件级
 
 - [ ] 确认不需要深层修改时，大型数据使用 `shallowRef` 而非 `ref`
-- [ ] 动态组件使用 `shallowRef`
+- [ ] 条件选择组件使用 computed，独立组件引用按需使用 shallowRef
 - [ ] 需要响应式派生与缓存时用 `computed`；普通事件计算可用方法
 - [ ] 避免在 `computed` 中产生副作用
 - [ ] 列表使用唯一 `key`
@@ -711,7 +617,7 @@ onMounted(() => {
 
 - [ ] 事件监听器在 `onScopeDispose`（或 `onUnmounted`）中移除
 - [ ] 定时器在 `onScopeDispose`（或 `onUnmounted`）中清除
-- [ ] 异步请求使用 `AbortController` 或 watcher cleanup 取消过期请求
+- [ ] 异步请求按并发策略取消或失效，检查晚到的成功、失败和 finally 路径
 - [ ] `watch` 返回的 `stop` 函数在适当时机调用
 - [ ] 清理在资源创建时尽早注册；`onWatcherCleanup()` 必须在 watcher 同步执行期调用
 - [ ] keep-alive 页面明确 `onActivated` / `onDeactivated` 的暂停/恢复契约
@@ -719,7 +625,7 @@ onMounted(() => {
 ### Store 使用
 
 - [ ] 组件内用 `useXxxStore()`；组件外显式传入 `pinia`；仅项目已有约定时用 `useXxxStoreWithOut()`
-- [ ] 解构 store 用 `storeToRefs`
+- [ ] 解构响应式 state/getter 用 `storeToRefs`，action 可直接解构
 - [ ] 避免深层 `watch` store
 - [ ] 返回接口符合调用方职责，不为简单 store 读写强行增加桥接
 

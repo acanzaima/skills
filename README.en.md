@@ -47,17 +47,16 @@ A vague prefix such as `use vue skill` relies on description matching and may be
 
 ### Adopt by project
 
-This is a **reference library**, not a one-size-fits-all standard:
+Use the [11-step SFC order](skills/vue-composition-api-best-practices/reference/sfc-code-organization.md) by default for new components, structural refactors and reviews, including in new projects. Reviewers can scan the public interface, dependencies and feature entry points before reading implementations.
 
-- Projects that already share the conventions can adopt everything (11-step order, in-SFC `useXxx`, `WithOut`, `useEmitt`)
-- Projects without them still benefit from the universal parts (typed props/emits, cleanup, request races, `storeToRefs`, `shallowRef`)
-- Prefer existing conventions; new projects, modules without conventions, or explicit user requests may adopt patterns according to their responsibilities and complexity
-- Keep local fixes minimal without adding unrelated conventions; each chosen pattern must still meet its runtime and lifecycle requirements
+- Omit unused steps. A single-purpose component with an obvious data flow and no independent effects can stay inline.
+- Respect explicit module rules and runtime initialization dependencies. Keep fixes local and distinguish behavior defects from organization suggestions.
+- Adopt `WithOut`, `useEmitt`, store bridges and directory conventions only where appropriate. See [Vue 3.3+ compatibility](skills/vue-composition-api-best-practices/reference/version-compatibility.md) for the stable test baseline.
 
 ## Available Skills
 
 | Skill | When to use | Description |
 |-------|-------------|-------------|
-| **vue-composition-api-best-practices** | Vue 3 + Composition API + TypeScript | Reactivity correctness, request races and cleanup, props/model contracts, SSR and Pinia instance boundaries; optional composable design, performance guidance and team code organization conventions |
+| **vue-composition-api-best-practices** | Vue 3 + Composition API + TypeScript | Reactivity correctness, request races and cleanup, props/model contracts, SSR and Pinia instance boundaries; 11-step SFC review order, composable design and component library contracts |
 
-Maintenance checks: run `npm ci` and `npm test` for document structure and selected example compilation/behavior. Golden inputs intentionally contain defects; evaluate agent outputs separately using the [case checklist](skills/vue-composition-api-best-practices/examples/golden/README.md). Passing automated tests does not mean the agent evaluation has run.
+When maintaining this repository, run `npm ci --ignore-scripts` and `npm test` to check links, Golden case pairs, and selected examples with vue-tsc, the SFC compiler and Vue runtime. Evaluate agent outputs separately using the [case checklist](skills/vue-composition-api-best-practices/examples/golden/README.md).

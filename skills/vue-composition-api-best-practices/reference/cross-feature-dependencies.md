@@ -82,10 +82,9 @@ function usePagination(options: {
   return { currentPage, goToPage }
 }
 
-// 用法
-const { handleSearch } = useSearch()
+// loadPage 由调用方提供，使用回调参数请求目标页
 const { currentPage, goToPage } = usePagination({
-  onPageChange: () => handleSearch()
+  onPageChange: page => loadPage(page)
 })
 ```
 
@@ -139,41 +138,16 @@ function useSearchWithPagination(load: (params: SearchParams) => Promise<void>) 
 
 使用 `mitt` 并自动清理，实现解耦通信。`useEmitt` 是项目封装命名；通用项目也可以直接封装 `mitt`，或使用 VueUse 的 `useEventBus`：
 
-```typescript
-// composables/events/useEmitt.ts
-import { onScopeDispose } from 'vue'
-import { mittBus } from '@/utils/mitt'
-
-export function useEmitt() {
-  const listeners: Array<{ event: string; handler: (...args: any[]) => void }> = []
-
-  function on(event: string, handler: (...args: any[]) => void) {
-    mittBus.on(event, handler)
-    listeners.push({ event, handler })
-  }
-
-  function emit(event: string, payload?: unknown) {
-    mittBus.emit(event, payload)
-  }
-
-  // 当前 scope 销毁时自动解绑；组件内等价于卸载时清理
-  onScopeDispose(() => {
-    listeners.forEach(({ event, handler }) => {
-      mittBus.off(event, handler)
-    })
-    listeners.length = 0
-  })
-
-  return { on, emit }
-}
-```
+实现和事件类型见[统一的 useEmitt](composable-design-patterns.md#模式-3生命周期感知)。以下假设 AppEvents 为 open-contextmenu 声明了 `{ event: PointerEvent }`。
 
 **用法 — 发送方：**
 
 ```typescript
 // Layout.vue - 发送事件
 const { emit } = useEmitt()
-emit('open-contextmenu', { event: e })
+function openContextmenu(e: PointerEvent) {
+  emit('open-contextmenu', { event: e })
+}
 ```
 
 **用法 — 接收方（自动清理）：**
@@ -191,8 +165,6 @@ on('open-contextmenu', (data) => {
 
 > **keep-alive 场景**：被缓存的组件停用（`deactivated`）不会触发 `onScopeDispose`/`onUnmounted`。如果监听只应在页面可见时生效（滚动、快捷键、轮询），需要额外在 `onDeactivated` 暂停、`onActivated` 恢复；如果业务要求停用期间也接收数据更新，可以保留监听。不要统一要求“停用即解绑”。
 
-> 另见：[组合式函数设计模式 - 模式 3：生命周期感知](composable-design-patterns.md#模式-3生命周期感知) 了解 `useEmitt` 作为 Lifecycle-Aware 模式的完整设计原理。
-
 **何时使用事件总线 vs 回调：**
 
 | 场景 | 模式 | 原因 |
@@ -203,7 +175,7 @@ on('open-contextmenu', (data) => {
 | 全局共享状态 | Pinia | 单一数据源，可调试 |
 | 路由驱动状态 | Router query / params | 可分享、可刷新恢复 |
 | 一个瞬时事件多个监听器 | 事件总线 | 一对多通知，不适合持久化为状态 |
-| 功能需要响应 store 变化 | Store 桥接 | 单一数据源 |
+| 功能需要响应 store 变化 | 直接读 Store，跨 Store 协作再桥接 | 单一数据源 |
 
 ### 模式 5：Store 桥接用于共享状态
 
@@ -311,28 +283,6 @@ const { data, loading, refetch } = useDataFetch({
 watch(activeFilter, () => {
   currentPage.value = 1
   refetch()
-})
-</script>
-```
-
-### 通过事件总线跨组件通信
-
-```vue
-<!-- Layout.vue - 触发 -->
-<script setup lang="ts">
-const { emit } = useEmitt()
-
-const openContextmenu = (e: PointerEvent) => {
-  emit('open-contextmenu', { event: e })
-}
-</script>
-
-<!-- MiContextMenu.vue - 监听 -->
-<script setup lang="ts">
-const { on } = useEmitt()
-
-on('open-contextmenu', ({ event }) => {
-  // 在事件位置显示上下文菜单
 })
 </script>
 ```

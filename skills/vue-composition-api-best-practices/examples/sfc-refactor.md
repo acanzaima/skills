@@ -70,14 +70,16 @@ watch(() => props.projectId, () => {
 
 ## 重构后
 
-下面同时修复了原例的请求竞态：仅最新请求提交数据/错误/loading，销毁后不再提交。这是明确的缺陷修复，不声称与原有竞态行为等价；请求入口和次数保持不变。项目 API `fetchProjectList(params, { signal })` 需透传取消信号；若后端客户端不能取消，requestId 仍阻止过期回填。示例省略项目的 `ProjectItem` 类型和 API 导入。
+下面保留原例的 immediate 初始化、请求参数和次数。分页、列表、选择的声明和实现按相同顺序排列。项目 API `fetchProjectList(params, { signal })` 应透传取消信号。示例省略 `ProjectItem` 类型和 API 导入。
+
+另有两处行为修复。只允许最新请求提交数据、错误和 loading，销毁后忽略过期回填。请求失败时将错误存入 error 供模板消费。若原项目依赖异常上抛，保留其错误处理契约。
 
 ```vue
 <script setup lang="ts">
 import { computed, ref, watch, onScopeDispose } from 'vue'
 import { useUserStore } from '@/store/modules/user'
 
-// 本例假设团队已采用局部 useXxx 分组；无该约定时可按逻辑邻近组织
+// 常规列表按 11 步保留实际用到的区块，分页必须先于列表初始化
 
 const props = defineProps<{
   projectId: string
@@ -111,23 +113,30 @@ const {
 
 const { selectedId, selectRow } = useSelection()
 
-// 页面组件显式组合“翻页 → 刷新”，依赖方向清晰
-function onPageChange(nextPage: number) {
-  changePage(nextPage)
-  fetchList()
-}
-
-watch(() => props.projectId, () => {
-  resetPage()
-  fetchList()
-}, { immediate: true })
-
-function onSearch() {
-  resetPage()
-  fetchList()
-}
+// 第 8 步保留跨功能编排，沿用原例在 setup 中首次加载的时机
+watch(() => props.projectId, onSearch, { immediate: true })
 
 // ============ 功能实现 ============
+
+function usePagination() {
+  const page = ref(1)
+  const pageSize = ref(20)
+
+  function resetPage() {
+    page.value = 1
+  }
+
+  function changePage(nextPage: number) {
+    page.value = nextPage
+  }
+
+  return {
+    page,
+    pageSize,
+    resetPage,
+    changePage
+  }
+}
 
 function useProjectList(deps: {
   getPage: () => { page: number; pageSize: number }
@@ -146,6 +155,7 @@ function useProjectList(deps: {
     disposed = true
     requestId++
     controller?.abort()
+    loading.value = false
   })
 
   const hasRows = computed(() => rows.value.length > 0)
@@ -185,26 +195,6 @@ function useProjectList(deps: {
   }
 }
 
-function usePagination() {
-  const page = ref(1)
-  const pageSize = ref(20)
-
-  function resetPage() {
-    page.value = 1
-  }
-
-  function changePage(nextPage: number) {
-    page.value = nextPage
-  }
-
-  return {
-    page,
-    pageSize,
-    resetPage,
-    changePage
-  }
-}
-
 function useSelection() {
   const selectedId = ref('')
 
@@ -218,6 +208,16 @@ function useSelection() {
     selectRow
   }
 }
+
+function onPageChange(nextPage: number) {
+  changePage(nextPage)
+  fetchList()
+}
+
+function onSearch() {
+  resetPage()
+  fetchList()
+}
 </script>
 ```
 
@@ -225,7 +225,7 @@ function useSelection() {
 
 | 改动 | 目的 |
 |------|------|
-| 顶部按 props、emits、store、功能声明组织 | 在已采用该约定的项目中让接口与依赖易于浏览 |
+| 顶部按 props、emits、store、功能声明组织 | 让评审者从顶部读出接口、依赖和初始化顺序 |
 | 列表、分页、选择分别放进 `useXxx` 函数 | 让每个功能的状态、计算属性和方法自包含 |
 | 分页只返回 `page`/`pageSize`/`resetPage`/`changePage`，由页面显式组合 `onPageChange` | 避免分页函数闭包依赖外层的 `fetchList`，也避免后声明变量的初始化时序问题 |
 | 列表通过 `getPage`/`getProjectId` 显式接收依赖 | 依赖方向清晰，`useProjectList` 可独立测试 |

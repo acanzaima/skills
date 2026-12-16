@@ -8,379 +8,113 @@ tags: [vue3, composition-api, script-setup, code-organization, maintainability]
 
 # SFC 代码组织顺序
 
-**影响等级：高** - 良好组织的 SFC（单文件组件）对可维护性和团队协作至关重要。遵循一致的顺序使代码可预测且易于导航。
+## 先判断适用范围
 
-## 任务清单
+常规组件默认执行 11 步。评审者应能在脚本前半段回答三个问题：调用方能传什么、组件依赖谁、有哪些功能入口。展开某个功能后就能看到它持有的状态、计算、监听和清理。
 
-**B 层项目约定**：以下顺序仅在项目采用该约定或用户要求结构重构时适用。无约定时按逻辑邻近组织同样正确；优先保证初始化依赖，再考虑排列。
+| 任务 | 适用标准 |
+|---|---|
+| 新组件或整体重构 | 按下表排列。没有明确项目规则时也执行。适用于业务页面、Widget、公共控件和通用布局。 |
+| 新增一个功能 | 在已有对应区块添加声明和实现，保持上下文一致。旧代码混排时安排好本次新增内容，单独指出整体整理建议。 |
+| 修复一个缺陷 | 保持最小修改。只移动修复所需的声明，不为统一排序扩大改动。 |
+| 仅评审 | 先检查运行时行为，再给出有位置和具体动作的组织建议。没有获得修改任务时不改文件。 |
 
-- [ ] 遵循标准的 SFC 代码组织顺序
-- [ ] 使用 useXxx 函数按功能分组相关代码
-- [ ] 将 Vue 公共项（options、props、emits 等）放在顶部
-- [ ] 将功能实现放在底部，IDE 中默认折叠
-- [ ] 使用清晰的区块注释进行分隔
-
-## 问题所在
-
-`<script setup>` 带来了自由和灵活性，但如果没有约定，每个 SFC 文件可能看起来完全不同，使得维护和重构变得困难。
-
-**BAD - 组织混乱的代码：**
-
-```vue
-<script setup lang="ts">
-import { ref, computed, watch, onMounted, provide, inject } from 'vue'
-
-// 分散的状态
-const count = ref(0)
-const user = ref(null)
-const loading = ref(false)
-
-// 函数随意穿插在中间
-function fetchUser() {
-  loading.value = true
-  // ...
-}
-
-// 计算属性混在其中
-const doubleCount = computed(() => count.value * 2)
-
-// 又一个状态
-const theme = ref('dark')
-
-// props 定义在很后面
-const props = defineProps<{
-  id: string
-}>()
-
-// watch 散落在某处
-watch(() => props.id, fetchUser)
-
-// 生命周期钩子
-onMounted(() => {
-  fetchUser()
-})
-
-// 更多函数...
-function increment() {
-  count.value++
-}
-
-// emits 放在底部
-const emit = defineEmits(['update'])
-
-// provide 分散在各处
-provide('theme', theme)
-</script>
-```
-
-**GOOD - 组织良好的代码：**
-
-```vue
-<script setup lang="ts">
-import { ref, computed, watch, provide, inject, onScopeDispose } from 'vue'
-import { THEME_KEY, CONFIG_KEY } from '@/types/injection-keys'
-
-// 组件名
-defineOptions({
-  name: 'UserComponent'
-})
-
-// props
-const props = defineProps<{
-  id: string
-}>()
-
-// model
-const model = defineModel<string>()
-
-// inject（使用 InjectionKey；字符串 key 会失去类型）
-const config = inject(CONFIG_KEY, { apiUrl: '/api' })
-
-// emits
-const emit = defineEmits<{
-  update: [value: string]
-}>()
-
-// store
-const appStore = useAppStore()
-
-// 外部 composables
-const { user, loading, fetchUser } = useUser()
-const { theme, toggleTheme } = useTheme()
-
-// 功能声明
-const { count, doubleCount, increment } = useCounter()
-
-// provide
-provide(THEME_KEY, theme)
-
-// expose
-defineExpose({
-  increment,
-  fetchUser
-})
-
-// ============ 功能实现 ============
-
-// 用户管理功能
-function useUser() {
-  const user = ref<User | null>(null)
-  const loading = ref(false)
-
-  const error = ref<unknown>(null)
-  let requestId = 0
-  let disposed = false
-  onScopeDispose(() => { disposed = true; requestId++ })
-
-  const fetchUser = async () => {
-    if (disposed) return
-    const current = ++requestId
-    loading.value = true
-    error.value = null
-    try {
-      const result = await fetchUserData(props.id)
-      if (current === requestId) user.value = result
-    } catch (cause) {
-      if (current === requestId) error.value = cause
-    } finally {
-      if (current === requestId) loading.value = false
-    }
-  }
-
-  // 只保留一个初始加载路径，避免 watch immediate + onMounted 各拉一次
-  watch(() => props.id, fetchUser, { immediate: true })
-
-  return {
-    user,
-    loading,
-    fetchUser,
-    error
-  }
-}
-
-// 主题功能
-function useTheme() {
-  const theme = ref<'light' | 'dark'>('dark')
-
-  const toggleTheme = () => {
-    theme.value = theme.value === 'light' ? 'dark' : 'light'
-  }
-
-  return {
-    theme,
-    toggleTheme
-  }
-}
-
-// 计数器功能
-function useCounter() {
-  const count = ref(0)
-
-  const doubleCount = computed(() => count.value * 2)
-
-  const increment = () => {
-    count.value++
-    emit('update', count.value.toString())
-  }
-
-  return {
-    count,
-    doubleCount,
-    increment
-  }
-}
-</script>
-```
+**简单组件豁免需要同时满足**：单一职责，输入到输出的路径一眼可读，没有需要独立追踪的资源、异步时序或跨功能依赖。一个按钮带样式计算和点击转发、一个计数器带本地步长与确认事件都可简化。即使只有十几行，若同时发起请求、注册监听并对外暴露刷新方法，仍按常规组件处理。单个宏、文件名、行数都不能独立决定分类。
 
 ## 标准组织顺序
 
-| 顺序 | 区块 | 是否必须 | 描述 |
-|-------|---------|----------|-------------|
-| 1 | `defineOptions` | 可选 | 需要稳定组件名时（3.3+；3.2.34+ 可按文件名推断） |
-| 2 | `defineProps` | 可选 | 带类型声明的组件 props |
-| 3 | `defineModel` | 可选 | 双向绑定 model（Vue 3.4+） |
-| 4 | `inject` | 可选 | 注入的依赖 |
-| 5 | `defineEmits` | 可选 | 带类型声明的组件事件 |
-| 6 | Store 声明 | 可选 | Pinia store 实例（`useXxxStore()`） |
-| 7 | 外部 composables | 可选 | 导入的组合式函数 |
-| 8 | 功能声明 | 可选 | `const { ... } = useFeature()` |
-| 9 | `provide` | 可选 | 提供的依赖 |
-| 10 | `defineExpose` | 可选 | 暴露的公共 API |
-| 11 | 功能实现 | 按需 | `function useFeature() {}` |
+import、类型、纯常量先放好。只保留当前组件需要的步骤，按相对次序检查。以下是本技能的评审约定，Vue 的语义要求独立检查。
 
-## 区块注释风格
+| 步骤 | 声明 | 评审重点 |
+|---|---|---|
+| 1 | `defineOptions` | 需要稳定命名、透传策略等选项时使用。允许按文件名推断。 |
+| 2 | `defineProps` | 默认值和校验跟随声明，`defineSlots` 可紧随输入接口。 |
+| 3 | `defineModel` | 保留命名、父子初值、修饰符和受控行为。手写受控接口继续用第 2、5 步。 |
+| 4 | `inject` | 明确必需依赖、可选默认值与缺失处理。 |
+| 5 | `defineEmits` | 事件名、载荷、触发条件和次数。 |
+| 6 | Store | 按当前实例获取，按需 `storeToRefs`。 |
+| 7 | 外部 composables | 从其他模块导入的组合式函数，包括框架、UI 和领域依赖。 |
+| 8 | 功能声明与编排 | 按依赖顺序列出局部功能、跨功能事件和初始化入口。单个派生值直接内联。 |
+| 9 | `provide` | 下游可用的上下文和修改入口。 |
+| 10 | `defineExpose` | 只暴露调用方需要的能力，位于首次顶层 await 之前。 |
+| 11 | 功能实现 | 按第 8 步的声明顺序组织局部 `function useXxx()` 和具名方法。 |
 
-使用清晰、简洁的区块注释。两种常见风格：
+### 如何把功能放到第 8 和第 11 步
 
-### 风格一：简洁中文注释（推荐中文团队使用）
+- 有独立状态、派生值和操作的一组逻辑，优先在第 8 步解构其接口，在第 11 步定义函数。直接调用的局部函数采用可提升的函数声明，避免先调用后声明的 `const` 箭头函数。
+- 把跨功能协调留在第 8 步，例如翻页后刷新。功能独占的 watcher、请求和清理放进对应实现。不要仅为一个 ref 或简单 computed 添加包装。
+- 仅当前页面需要的实现可以留在底部。出现复用或独立测试价值时再提取，提取后在第 7 步调用。区块较多时用业务名分隔，不需要打印 11 个编号。
+- 已经由外部 composable 或子组件实现的功能不再加空壳。没有局部实现时可以直接结束于第 8、9 或 10 步。大型页面可拆子组件，每个 SFC 独立判断。
 
-```typescript
-// 组件名
-defineOptions({ name: 'Layout' })
+### 必要例外
 
-// props
-const props = defineProps<{ id: string }>()
+先遵循用户要求、该模块明文规范和强制 lint。发现项目已有多种随意排列时，以本规范为默认。若项目要求 emits 紧随 props，仅调整冲突项，不放弃后续顺序。
 
-// emits
-const emit = defineEmits<{ update: [value: string] }>()
+重排前画出初始化依赖。例如 `useRows` 同步执行 `watch(..., { immediate: true })`，回调读取分页状态，就必须先初始化分页。函数声明提升不能让闭包中的 `const` 提前初始化。若第 7 步的外部函数依赖第 8 步局部状态，先声明必要状态再调用；不要把初始化移到 mounted 或改成延迟 watcher 来满足排序。顶层 await、注册 hook 的先后和 provide 时点同样优先。说明偏离发生在哪里以及保护了什么行为。
 
-// store
-const appStore = useAppStore()
+宏排序可由 `vue/define-macros-order` 部分验证。运行时次序、功能边界和是否符合豁免条件需要评审。参考[自动检查边界](maintenance-strategy.md#自动检查的边界)。
 
-// 外部 composables
-const { t } = useI18n()
+## 完整顺序示例
 
-// 功能声明
-const { imageBgUrl, videoBgUrl } = useBackground()
-
-// ============ 功能实现 ============
-
-function useBackground() { /* ... */ }
-```
-
-### 风格二：分隔线风格（适用于大型组件）
-
-```typescript
-// ============ Vue 公共项 ============
-
-defineOptions({ name: 'UserComponent' })
-
-// ============ Store ============
-
-const appStore = useAppStore()
-
-// ============ 外部 Composables ============
-
-const { t } = useI18n()
-
-// ============ 功能声明 ============
-
-const { search, results } = useSearch()
-
-// ============ 功能实现 ============
-
-function useSearch() { /* ... */ }
-```
-
-## 收益与代价
-
-**收益：**
-
-1. **结构可预测**：团队成员知道在哪里找到特定代码
-2. **快速概览**：顶部区域让组件接口一目了然
-3. **IDE 导航**：点击声明中的函数名即可跳转到实现
-4. **默认折叠**：功能实现保持折叠状态，减少视觉干扰
-5. **依赖清晰**：一眼看清每个功能返回和消费了什么
-6. **Store 聚合**：所有 store 实例集中声明，便于识别
-
-**代价：**
-
-1. 额外的函数调用和返回值，简单功能可能变得更绕
-2. 顶部声明与底部实现分离，阅读时需要跳转
-3. 如果 feature 函数依赖闭包而不是参数，依赖关系仍然隐式
-4. 对小组件来说，11 个区块的注释成本可能高于收益
-
-## 适用场景与边界
-
-- **中大型组件/复杂页面**：按此顺序组织，收益最大
-- **小型组件（单一职责、区块很少）**：按逻辑邻近组织即可，不必为了凑满 11 步增加包装
-- **团队项目**：可以用评审和规则保持一致性，但不要用“文件行数”或“函数数量”直接决定拆分
-- **陌生项目**：先确认团队已有约定并优先沿用；新项目、尚无约定的模块，或用户明确要求时，可按职责和复杂度选用。局部修复不顺带重排结构
-
-> 这条 11 步顺序是**项目约定**。重排运行时声明会影响立即执行的 watcher、初始化依赖和暂时性死区，不能机械排序。宏顺序可用 `vue/define-macros-order` 约束；业务区块分类仍需评审，其他语义 lint 见[维护策略](maintenance-strategy.md#自动检查的边界)。
-
-**拆分的判断依据**（比数字可靠）：
-- 是否形成独立职责（状态、派生、副作用能否自包含）
-- 是否被多个组件复用，或需要独立测试
-- 拆分后是否降低理解成本、减少跨块跳转
-- 是否改变请求次数、初始化时序或清理时机
-
-行数、`useXxx` 数量只能作为“触发检查”的信号，不能直接作为架构规则。
-
-**按场景的默认做法：**
-
-| 场景 | 更合适的默认做法 |
-|------|------------------|
-| 小型组件、单一功能 | 直接按逻辑邻近组织，不为排序或分组增加包装 |
-| 中型业务页面 | 职责边界清楚时使用局部 `useXxx` |
-| 大型业务页面 | 综合拆分子组件、领域 composable 和页面编排，而不只是增加函数数量 |
-| 多组件复用或需要独立测试 | 提取到外部文件，明确输入、输出和副作用 |
-| 简单 store 读写 | 直接使用 store，不默认增加桥接层 |
-| 跨 store 协作、页面专属组合逻辑 | 再考虑 composable 编排或 Store 桥接 |
-
-## 真实案例
+商品选择器有筛选、选中、注入和对外重置能力。示例假设 `./catalog` 已提供商品列表的 InjectionKey、只读条数的 InjectionKey、收藏 Store 和文案函数。这里的 11 步各有职责。目标项目缺少某项需求时直接省略对应步骤。
 
 ```vue
 <script setup lang="ts">
-import { useAppStore } from '@/store/modules/app'
+import { computed, inject, provide, ref } from 'vue'
+import { catalogKey, countKey, useFavoritesStore, useLabels } from './catalog'
 
-// 组件名
-defineOptions({
-  name: 'MiSearch'
-})
+defineOptions({ name: 'CatalogPicker' })
+const props = defineProps<{ favoritesOnly?: boolean }>()
+const selected = defineModel<string>({ required: true })
+const catalog = inject(catalogKey)
+if (!catalog) throw new Error('Catalog provider is required')
+const emit = defineEmits<{ select: [id: string] }>()
 
-// store
-const appStore = useAppStore()
-const businessStore = useBusinessStore()
+const favorites = useFavoritesStore()
+const { searchLabel } = useLabels()
 
-// 多语言
-const { t } = useI18n()
+// 功能入口
+const { keyword, rows, reset } = useFilter(catalog)
+const count = computed(() => rows.value.length)
+provide(countKey, count)
+defineExpose({ reset })
 
-// 简单前缀
-const { getPrefixCls } = useDesign()
-
-// useEngine
-const { engineInfo, nextEngine } = useEngine()
-
-// useSearchInput
-const {
-  searchContent,
-  handleChange,
-  handleSearch,
-  isComposing,
-  searchHistoryRef,
-  searchSuggestionRef,
-  operaHistoryOrSuggestion,
-  searchInputRef
-} = useSearchInput()
-
-// 输入框
-function useSearchInput() {
-  const searchContent = ref('')
-  const isComposing = ref(false)
-
-  const handleSearch = (val) => {
-    if (isComposing.value) return
-    const useContent = encodeURIComponent(val)
-    if (!useContent) return
-    businessStore.updateHistoryList(val)
-    businessStore.submitSearch({
-      engine: engineInfo.value.key,
-      keyword: useContent,
-      openType: appStore.openType
-    })
+// 筛选
+function useFilter(source: Readonly<{ value: readonly { id: string, name: string }[] }>) {
+  const keyword = ref('')
+  const rows = computed(() => source.value.filter(item =>
+    (!props.favoritesOnly || favorites.has(item.id)) &&
+    item.name.includes(keyword.value.trim())
+  ))
+  function reset() {
+    keyword.value = ''
   }
+  return { keyword, rows, reset }
+}
 
-  // ... 更多逻辑
-
-  return {
-    searchContent,
-    isComposing,
-    handleSearch,
-    handleChange,
-    searchHistoryRef,
-    searchSuggestionRef,
-    operaHistoryOrSuggestion,
-    searchInputRef
-  }
+// 选择
+function select(id: string) {
+  selected.value = id
+  emit('select', id)
 }
 </script>
+
+<template>
+  <input v-model="keyword" :aria-label="searchLabel" />
+  <button v-for="item in rows" :key="item.id" type="button"
+    :aria-pressed="selected === item.id" @click="select(item.id)">
+    {{ item.name }}
+  </button>
+  <slot />
+</template>
 ```
 
-> **大型组件提示**：当 `useXxx` 较多时，声明区的依赖传参会变得冗长。参考[跨功能依赖 - 模式 6](cross-feature-dependencies.md#模式-6页面级编排混合策略)的混合策略：核心数据链走显式参数注入，叶子函数可容忍闭包，避免声明区沦为样板代码的海洋。数量只是提醒信号，不是拆分依据。
+没有上述依赖的常规列表，参见[分页、列表与选择的前后对照](../examples/sfc-refactor.md)。极简组件参见[计数器](../examples/golden/simple-clean-component.input.vue)。
 
-## 参考
+## 评审示例
 
-- [Vue.js Composition API FAQ](https://vuejs.org/guide/extras/composition-api-faq.html)
-- [Vue.js script setup](https://vuejs.org/api/sfc-script-setup.html)
-- [官方示例：FileExplorer.vue](https://github.com/vuejs-translations/docs-zh-cn/blob/main/assets/FileExplorer.vue)
+- **行为缺陷**：第 8 步先调用列表，立即执行的请求读取尚未初始化的页码。先创建分页，验证首次请求一次且页码正确。
+- **组织建议**：选择事件声明夹在两个请求实现之间，评审者必须展开底部才能确认载荷。将 `defineEmits` 移到第 5 步，选中操作保留在第 11 步。
+- **无需改动**：单一格式化组件只有 props、computed 和一次事件转发，接口连续可读。不要为其补区块、Store 或 `useXxx`。
+
+参考 [Vue Composition API FAQ](https://vuejs.org/guide/extras/composition-api-faq.html) 和 [script setup](https://vuejs.org/api/sfc-script-setup.html)。

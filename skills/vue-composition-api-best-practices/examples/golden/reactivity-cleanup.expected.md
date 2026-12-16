@@ -5,20 +5,19 @@ Use `reactivity-cleanup.input.vue` to check whether this skill guides an agent a
 ## Task Prompt
 
 ```text
-Use vue skill, refactor this Vue SFC to improve reactivity choices and side-effect cleanup. Keep behavior the same.
+Use vue-composition-api-best-practices to refactor the SFC. Preserve mount timing, fix the initial disabled state, and clean up side effects. The host supplies UserProfile.
 ```
 
 ## Expected Behavior Checklist
 
-- Use `shallowRef` for dynamic component references instead of deep `ref` (the component object does not need deep reactivity).
-- Do not run `loadUser()` inside `computed`; keep computed values side-effect free.
-- Fetch user data from `watch(() => props.userId, ...)` with `{ immediate: true }`, or another equivalent single initial-load path.
-- Avoid duplicate initial requests from both `watch` and `onMounted`.
+- Derive the component from `enabled` with a computed, or use an equivalent shallow reference with correct initialization. Verify initial false and later toggles.
+- Remove the fetch from `computed`. The unused computed is lazy and the watcher is not immediate. The input has one mount request under stable props.
+- Preserve one mount-only initial request and one per userId change. An immediate watcher in setup changes SSR behavior.
 - Use `try/finally` so `loading` resets when requests fail.
 - Cancel stale user requests with `AbortController` and watcher cleanup; only the latest request may set `user` and `loading`.
 - Clean up the `resize` listener with `onScopeDispose` or `onUnmounted`, or use a composable helper that handles cleanup.
 - Keep `props.userId` and `props.enabled` reactive. Do not do `const { userId } = props`; on Vue 3.5+ directly destructuring `defineProps()` is acceptable.
-- Keep behavior equivalent: component switches by `enabled`, width updates on resize, user loads for current `userId`, and the number of requests does not change except for fixing the duplicate initial load.
+- Check HTTP failures, late completion after unmount, and a fetcher ignoring cancellation. Avoid reading window in SSR setup. Use a removable listener with stable identity.
 
 ## Acceptable Variations
 

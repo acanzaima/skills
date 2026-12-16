@@ -16,6 +16,8 @@ tags: [vue3, composition-api, script-setup, typescript, best-practices]
 - `defineOptions`、`toValue()` 需要 Vue 3.3+；`defineModel` 需要 Vue 3.4+；`useTemplateRef()`、`useId()` 需要 Vue 3.5+。
 - Store 访问模式假设项目使用 Pinia；组件外访问 store 的约定详见 [Store Without 模式](store-without-pattern.md)。
 
+组织整份 SFC 时遵循[11 步顺序](sfc-code-organization.md)。以下小节按 API 分别说明，独立片段可省略无关步骤。触及公共接口先核对[组件库行为契约](component-api-design.md)。
+
 ## 任务清单
 
 - [ ] 使用 `<script setup lang="ts">` 以支持 TypeScript
@@ -109,6 +111,12 @@ const props = defineProps({
 
 同一次 `defineProps` / `defineEmits` 调用不能同时传类型参数和运行时声明。类型到运行时的转换基于 AST，不支持把需要完整类型分析的条件类型用于整个 props 对象。`withDefaults` 只设置默认值，不会让之后的普通解构获得响应式；数组/对象默认值使用工厂。3.5 直接解构默认值（如 `const { labels = ['one'] } = defineProps<Props>()`）不需要工厂。
 
+### 编译器提升与透传
+
+`defineProps`、`defineEmits` 的运行时选项会提升到模块作用域，不要引用 setup 内的响应式变量。`defineModel` 的 prop 选项也有这个限制。3.5.44 起编译器会拒绝 `const { seed } = defineProps<...>()` 后使用 `defineModel({ default: seed })`。优先由父级初始化。测试默认值时还要区分缺省、undefined 和 Boolean 转换。
+
+3.4+ 支持 `<UserCard :title />`，等价于 `<UserCard :title="title" />`。按模板工具链和已有风格选择。`v-bind`、`$attrs`、监听器的透传边界见[组件公共 API](component-api-design.md#属性透传与事件)。
+
 ### 带类型的 Emits
 
 **BAD — 无类型安全：**
@@ -141,7 +149,7 @@ emit('delete', '123') // ✅
 
 ## defineModel 实现双向绑定
 
-**Vue 3.4+ 特性：**
+新增普通双向绑定可用 Vue 3.4+ 的 `defineModel`。已有组件先检查[受控与非受控](component-api-design.md#受控与非受控)，保留控制模式和事件契约。手写 setup 可用 `useModel(props, 'count')`，仍须声明 prop 和更新事件。
 
 ```vue
 <script setup lang="ts">
@@ -263,71 +271,16 @@ const [model, modifiers] = defineModel<string>({
 
 ## Store 访问模式
 
+在第 6 步调用 Store。从 setup 同步调用的 composable 共享组件的注入上下文。组件外按调用时机传入受当前应用或请求管理的 Pinia。依赖插件时先安装再首次创建 Store。详见[实例归属与插件时序](store-without-pattern.md)。
 
-### 在 Vue 组件内 — 使用 `useXxxStore()`
-
-```vue
-<script setup lang="ts">
-// ✅ Good - 在组件内，使用标准的 store 访问方式
-const appStore = useAppStore()
-const businessStore = useBusinessStore()
-
-// 在组件中直接访问
-const isDark = computed(() => appStore.getIsDark)
-</script>
-```
-
-### 在 Vue 组件外 — 显式传入 pinia 或沿用项目封装
-
-```typescript
-// ✅ Good - 项目已有 WithOut 封装时，在 utils、composables、plugins 中沿用
-import { useAppStoreWithOut } from '@/store/modules/app'
-
-export const useEngine = () => {
-  const appStore = useAppStoreWithOut() // 传入全局 pinia 实例
-  // ...
-}
-```
-
-```typescript
-// ✅ Good - 调用方能拿到 pinia 实例时，直接传入 pinia
-import type { Pinia } from 'pinia'
+```ts
+import { storeToRefs } from 'pinia'
 import { useAppStore } from '@/store/modules/app'
 
-export const createEngine = (pinia: Pinia) => {
-  const appStore = useAppStore(pinia)
-  // ...
-}
+const store = useAppStore()
+const { theme } = storeToRefs(store)
+const { toggleTheme } = store
 ```
-
-```typescript
-// ✅ Good - 在 utils/migration.ts 中沿用项目 WithOut 约定
-import { useAppStoreWithOut } from '@/store/modules/app'
-
-export async function migrateOnlineIcons() {
-  const appStore = useAppStoreWithOut()
-  // 可以在组件上下文之外访问 store
-}
-```
-
-```typescript
-// ✅ Good - 在 plugins/vue-i18n/index.ts 中
-import { useLocaleStoreWithOut } from '@/store/modules/locale'
-
-export async function setupI18n(app: App) {
-  const localeStore = useLocaleStoreWithOut()
-  // ...
-}
-```
-
-**判断标准是调用时能否拿到正确的 pinia 实例，不是文件位置：**
-- 在 `setup()` 内、或从 setup **同步**调用的 composable：仍有注入上下文，`useXxxStore()` 正常
-- 单应用 SPA 在 `app.use(pinia)` 之后：`activePinia` 已设置，组件外通常也能工作，但这是隐式全局状态
-- SSR、多应用、测试隔离：必须显式传入对应 `pinia`，否则可能串状态
-- 只有在“没有注入上下文、也没有 active pinia”时才会抛 `getActivePinia was called with no active Pinia`
-- `useXxxStoreWithOut()` 是项目约定封装，适合已有全局 pinia 且不需要请求级隔离的项目；陌生项目不要主动引入
-
-详见 [store-without-pattern](store-without-pattern.md)。
 
 ## 常见模式
 
@@ -360,19 +313,16 @@ const totalPages = computed(() =>
 <script setup lang="ts">
 const inputRef = ref<HTMLInputElement | null>(null)
 
-const focus = () => {
+defineExpose({ focus, clear })
+
+function focus() {
   inputRef.value?.focus()
 }
 
-const clear = () => {
+// 仅适用于非受控的原生输入框
+function clear() {
   if (inputRef.value) inputRef.value.value = ''
 }
-
-// 暴露方法供父组件调用
-defineExpose({
-  focus,
-  clear
-})
 </script>
 ```
 
@@ -443,6 +393,8 @@ onMounted(() => {
 | v-for | `ref<T[]>([])` | 可写 `useTemplateRef<T[]>('list')`，但类型推断可能仍需手动标注 |
 
 > `useTemplateRef` 不会自动保证“不会拿到 null”：挂载前、`v-if` 卸载后都是 `null`，访问时仍需可选链或类型守卫。
+
+`v-for` 的 [ref 数组顺序不保证与源数组相同](https://vuejs.org/guide/essentials/template-refs.html#refs-inside-v-for)。需要按业务 ID 定位时使用函数 ref 配合 Map，回调收到 null 时删除对应条目。
 
 ### useId（Vue 3.5+）
 
@@ -529,6 +481,10 @@ const maybeConfig = inject<AppConfig>('config') // AppConfig | undefined
 | `inject<string>('key')` | `T \| undefined` | 旧的字符串 key 模式 |
 
 优先使用 `InjectionKey<T>`，把提供端和消费端的类型关联起来。字符串 key 配合显式泛型仍能约束消费端类型，但不能校验双方是否约定了同一类型。
+
+### toRef 的 getter 形式
+
+Vue 3.3+ 可用 `const id = toRef(() => props.id)` 传给要求只读 ref 的函数。读取 .value 时执行 getter，适合直接访问属性。`toRef(props, 'id')` 也会跟随来源，但不能借此写入 prop。`ref(props.id)` 仅以当前值初始化本地状态。接受 getter 时可直接传 `() => props.id`。参见 [toRef](https://vuejs.org/api/reactivity-utilities.html#toref)。
 
 ### toValue() vs unref()
 
@@ -650,7 +606,7 @@ console.log(router)
 <script setup lang="ts">
 const count = ref(0)
 
-// ❌ 不会触发响应性
+// ❌ 给 const 重新赋值会报错
 count = 1
 
 // ✅ 正确方式
@@ -665,53 +621,11 @@ count.value = 1
 </template>
 ```
 
-### ⚠️ 组件外使用 `useXxxStore()` 的前提
-
-判断标准不是“文件是不是 `.vue`”，而是**调用时能否拿到正确的 pinia 实例**：
-
-```typescript
-import type { Pinia } from 'pinia'
-
-// ✅ 从 setup 同步调用的 composable：仍有注入上下文
-export function useThemeBridge() {
-  const appStore = useAppStore() // 正常
-  // ...
-}
-
-// ✅ 组件外、调用方能提供 pinia：显式传入
-export function createThemeBridge(pinia: Pinia) {
-  const appStore = useAppStore(pinia)
-  // ...
-}
-
-// ✅ 单应用 SPA，app.use(pinia) 之后：activePinia 存在，通常也能工作
-// 但这是隐式全局状态，SSR/多应用/测试隔离场景不要依赖
-
-// ❌ 没有注入上下文，也没有 active pinia（如 app.use 之前的工具脚本）
-export function someUtil() {
-  const store = useAppStore() // Error: no active Pinia
-}
-```
-
-> `useXxxStoreWithOut()` 是项目约定封装，只在项目已有该约定时沿用；陌生项目应优先用显式 `pinia` 参数。
-
 ## 性能提示
 
-### 对大型对象和动态组件使用 shallowRef
+### 大型对象和动态组件
 
-```vue
-<script setup lang="ts">
-// 动态组件切换 — 使用 shallowRef 避免深层响应性
-const activeCom = shallowRef()
-watchEffect(() => {
-  activeCom.value = isPure.value ? PureMode : HomeMode
-})
-
-// 大型数据对象 — 替换整个值时使用 shallowRef
-const largeData = shallowRef<BigObject>({})
-largeData.value = { /* 新对象 */ } // 仅在引用变化时触发更新
-</script>
-```
+纯派生使用 computed，确实需要独立赋值时再看 shallowRef。替换引用与手动触发的区别见[动态组件如何选型](reactivity-performance.md#动态组件如何选型)。
 
 ### 对派生状态使用 computed
 
