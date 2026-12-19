@@ -4,6 +4,22 @@
 
 维护 Vue 3 工程指导时，区分框架语义、技能的默认组织方式和项目特有约束。同步检查入口、领域文档、可执行示例以及正反两类评测用例。
 
+## 旧名称兼容副本
+
+[`skills/vue3-engineering-best-practices/`](../skills/vue3-engineering-best-practices/SKILL.md) 是唯一维护源。[`skills/vue-composition-api-best-practices/`](../skills/vue-composition-api-best-practices/SKILL.md) 是随仓库分发的完整副本。CLI 只安装选中的目录，因此旧入口必须独立包含所有示例和参考资料。不要手改副本或在里面存放其他文件。
+
+维护环境使用 Node.js 22.20.0 或更高版本。在仓库根目录首次运行 `npm ci --ignore-scripts`。修改主技能后执行以下命令。
+
+```bash
+npm run sync:legacy
+npm test
+```
+
+- [生成脚本](../scripts/sync-legacy-skill.mjs)递归同步文件，清理副本中多出的文件。只将入口的 `name` 替换为旧标识，并在 `metadata` 中加入 `internal: true`。版本、正文、相对路径和其他内容跟随主技能。将副本与主技能一起提交，远程用户才能安装到更新。
+- `npm test` 首先只读检查副本。出现文件缺失、内容不同或多余文件时检查失败，重新同步并复核差异。CI 对推送和拉取请求执行同一命令。仅检查副本可运行 `npm run sync:legacy -- --check`。
+- [安装测试](../scripts/skill-install.test.mjs)用锁定的 `skills@1.11.0` 在临时项目安装。默认列表和批量安装只应包含新入口，显式指定任一名称都应安装完整目录，并保留对应的名称和锁文件键。升级 CLI 时重新验证隐藏入口的显式安装行为。参见 [skills 的发现规则](https://github.com/vercel-labs/skills/blob/main/docs/creating-skills.md#optional-fields)。
+- [Marketplace](../.claude-plugin/marketplace.json) 的单独插件和合集只收录主技能。合集使用[根目录插件的显式技能列表](https://code.claude.com/docs/en/plugins/manifest-reference#how-entry-fields-combine-with-pluginjson)，增加公开技能时同步更新该列表。旧名兼容不自动迁移已有安装，也不为其他分发渠道增加别名。
+
 ## 更新节奏
 
 | 时机 | 动作 |
@@ -36,7 +52,7 @@
 - [ ] 检查新增示例符合[安全边界](../skills/vue3-engineering-best-practices/reference/engineering/security-boundaries.md)，不包含远程脚本注入、未校验外部 URL、隐式执行第三方内容或 SSR 全局单例等高风险模式。
 - [ ] 对示例中的“GOOD / 生产级”代码做行为复核：请求次数、初始化时序、竞态、清理是否真的正确。
 - [ ] 用 golden cases 手动验证 agent 输出是否仍符合期望；同时记录 pass/fail，而不只是“看起来对”。
-- [ ] 确认技能目录名、frontmatter、双语 README、测试和 Marketplace 入口一致。独立分发渠道需单独验证新标识与版本。
+- [ ] 按[旧名称兼容副本](#旧名称兼容副本)同步并提交两个目录。确认双语 README、安装测试和 Marketplace 入口一致。推送后复查 `npx skills add acanzaima/skills --list`，在不同临时项目中分别验证新旧名称的远程安装。独立分发渠道需单独验证新标识与版本。
 - [ ] 确认示例中的内部项目名称、内部模块、密钥/加密工具引用已脱敏或获得授权。
 
 ## Golden Cases 使用方式

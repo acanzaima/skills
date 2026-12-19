@@ -80,8 +80,6 @@ import { computed, ref, watch, onScopeDispose } from 'vue'
 import { useUserStore } from '@/stores/useUserStore'
 import { fetchProjectList, type ProjectItem } from '@/api/projects'
 
-// 常规列表按 11 步保留实际用到的区块，分页必须先于列表初始化
-
 const props = defineProps<{
   projectId: string
 }>()
@@ -92,13 +90,10 @@ const emit = defineEmits<{
 
 const userStore = useUserStore()
 
-// 只有一个权限判断时，直接 computed 即可；需要复用再抽 usePermission
-const canCreate = computed(() => userStore.permissions.includes('project:create'))
+// 切换页码或回到首页
+const { page, pageSize, getPage, resetPage, changePage } = usePagination()
 
-// 分页只负责页码状态，不持有“刷新列表”的回调
-const { page, pageSize, resetPage, changePage } = usePagination()
-
-// 列表通过 getter 显式获取分页和 projectId，不闭包依赖后声明的变量
+// 查询项目列表并提供创建权限
 const {
   keyword,
   rows,
@@ -106,32 +101,38 @@ const {
   error,
   total,
   hasRows,
+  canCreate,
   fetchList
 } = useProjectList({
-  getPage: () => ({ page: page.value, pageSize: pageSize.value }),
-  getProjectId: () => props.projectId
+  getPage,
+  getProjectId: () => props.projectId,
+  getPermissions: () => userStore.permissions
 })
 
+// 选择项目并通知父组件
 const { selectedId, selectRow } = useSelection()
-
-function onPageChange(nextPage: number) {
-  changePage(nextPage)
-  fetchList()
-}
 
 function onSearch() {
   resetPage()
   fetchList()
 }
 
-// 第 8 步保留跨功能编排，沿用原例在 setup 中首次加载的时机
+function onPageChange(nextPage: number) {
+  changePage(nextPage)
+  fetchList()
+}
+
+// 首次加载和切换项目时都从第一页查询
 watch(() => props.projectId, onSearch, { immediate: true })
 
-// ============ 功能实现 ============
-
+// 维护页码和每页条数，查询时读取当前分页参数
 function usePagination() {
   const page = ref(1)
   const pageSize = ref(20)
+
+  function getPage() {
+    return { page: page.value, pageSize: pageSize.value }
+  }
 
   function resetPage() {
     page.value = 1
@@ -144,14 +145,17 @@ function usePagination() {
   return {
     page,
     pageSize,
+    getPage,
     resetPage,
     changePage
   }
 }
 
+// 按权限决定能否创建项目，列表只接受最新请求的结果
 function useProjectList(deps: {
   getPage: () => { page: number; pageSize: number }
   getProjectId: () => string
+  getPermissions: () => readonly string[]
 }) {
   const keyword = ref('')
   const rows = ref<ProjectItem[]>([])
@@ -163,6 +167,7 @@ function useProjectList(deps: {
   let disposed = false
 
   const hasRows = computed(() => rows.value.length > 0)
+  const canCreate = computed(() => deps.getPermissions().includes('project:create'))
 
   async function fetchList() {
     if (disposed) return
@@ -202,10 +207,12 @@ function useProjectList(deps: {
     error,
     total,
     hasRows,
+    canCreate,
     fetchList
   }
 }
 
+// 记录选中行并向父组件发送项目 ID
 function useSelection() {
   const selectedId = ref('')
 
@@ -228,9 +235,9 @@ function useSelection() {
 |------|------|
 | 顶部按 props、emits、store、功能声明组织 | 让评审者从顶部读出接口、依赖和初始化顺序 |
 | 列表、分页、选择分别放进 `useXxx` 函数 | 让每个功能的状态、计算属性和方法自包含 |
-| 分页只返回 `page`/`pageSize`/`resetPage`/`changePage`，由页面显式组合 `onPageChange` | 避免分页函数闭包依赖外层的 `fetchList`，也避免后声明变量的初始化时序问题 |
-| 列表通过 `getPage`/`getProjectId` 显式接收依赖 | 依赖方向清晰，`useProjectList` 可独立测试 |
-| 单个 `canCreate` 直接内联为 computed | 只包装一个计算属性不会增加价值，需要复用时再抽 `usePermission` |
+| 页面在 `onPageChange` 中依次调用 `changePage` 和 `fetchList` | 顶部可见翻页与加载的关系，分页功能无需依赖列表 |
+| 列表通过 `getPage`、`getProjectId` 和 `getPermissions` 读取当前输入 | 提取 `useProjectList` 时无需直接读取页面的 Store 和 props |
+| `canCreate` 由 `useProjectList` 计算并返回 | 列表负责判断是否展示创建入口。即使只有一行派生，也能从第 8 步跳到它所属的实现 |
 | 模板直接使用 `useSelection()` 返回的 `selectRow` | 第 8 步能看到绑定，第 11 步保留实现，无需再写转发函数 |
 
 ## 何时继续提取到外部文件

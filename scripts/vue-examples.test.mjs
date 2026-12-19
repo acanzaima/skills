@@ -159,17 +159,56 @@ function assertOrder(source, markers) {
   }
 }
 
+test('regular SFCs document feature calls and keep local implementations in matching order', () => {
+  const examples = [
+    block('examples/components/sfc-order.md', '# 11 步顺序示例'),
+    block('examples/components/sfc-refactor.md', '## 重构后'),
+    block('examples/composables/manual-trigger.md', '# 手动触发'),
+    block('examples/architecture/layouts.md', '#### src/modules/preview/pages/preview/PreviewPage.vue'),
+    block('reference/components/script-setup-best-practices.md', '## 模板引用'),
+  ]
+  for (const source of examples) {
+    const { statements } = ts.createSourceFile('example.ts', source, ts.ScriptTarget.Latest, true)
+    const functions = statements.filter(node => ts.isFunctionDeclaration(node) && /^use[A-Z]/.test(node.name?.text))
+    const names = functions.map(node => node.name.text)
+    assert.ok(names.length > 0)
+    const calls = []
+    const checkComment = node => assert.match(
+      source.slice(0, node.getStart()), /(?:^|\n)[ \t]*\/\/[ \t]*\S[^\n]*\n[ \t]*$/, node.getText(),
+    )
+    for (const fn of functions) checkComment(fn)
+    for (const node of statements.filter(ts.isVariableStatement)) {
+      for (const { name, initializer } of node.declarationList.declarations) {
+        const call = initializer && ts.isAwaitExpression(initializer) ? initializer.expression : initializer
+        if (!call || !ts.isCallExpression(call)) continue
+        const callee = call.expression.getText()
+        assert.doesNotMatch(callee, /^(ref|computed|reactive|shallowRef)$/, node.getText())
+        if (!names.includes(callee)) continue
+        assert.ok(ts.isObjectBindingPattern(name), node.getText())
+        assert.ok(node.getStart() < functions[0].getStart(), callee)
+        checkComment(node)
+        calls.push(callee)
+      }
+    }
+    assert.deepEqual([...new Set(calls)], names)
+  }
+})
+
 test('page coordination stays visible and feature cleanup follows operations', () => {
   assertOrder(block('reference/components/script-setup-best-practices.md', '## 模板引用'), [
-    'useTemplateRef<', 'function focus(', 'defineExpose(',
+    'useTemplateRef<', '= useInputFocus()', 'defineExpose(', 'function useInputFocus(', 'function focus(',
   ])
   const page = block('examples/components/sfc-refactor.md', '## 重构后')
-  assertOrder(page, [
-    '= usePagination()', '= useProjectList(', 'const { selectedId, selectRow } = useSelection()', 'function onPageChange(',
-    'function onSearch(', 'watch(() => props.projectId', 'function usePagination(',
-    'function useProjectList(', 'const hasRows = computed(', 'function fetchList(',
-    'onScopeDispose(', 'function useSelection(', 'function selectRow(',
-  ])
+  assertOrder(page, ['= usePagination()', '= useProjectList('])
+  for (const handler of ['function onSearch(', 'function onPageChange(']) {
+    for (const feature of ['useProjectList', 'useSelection']) {
+      assertOrder(page, ['= ' + feature + '(', handler, 'watch(() => props.projectId', 'function ' + feature + '('])
+    }
+  }
+  const list = declarationText(page, 'useProjectList')
+  assertOrder(list, ['const hasRows = computed(', 'function fetchList(', 'onScopeDispose('])
+  assert.match(list, /const canCreate = computed\(/)
+  assert.match(declarationText(page, 'useSelection'), /function selectRow\(/)
   assertOrder(block('examples/composables/manual-trigger.md', '# 手动触发'), [
     'function search(', 'function loadPage(', 'onScopeDispose(', 'return { keyword',
   ])
@@ -368,7 +407,11 @@ test('list request identity owns data, errors and loading across overlap and dis
   })
   const scope = vue.effectScope()
   t.after(() => scope.stop())
-  const state = scope.run(() => useList({ getPage: () => ({ page: 2, pageSize: 20 }), getProjectId: () => 'p' }))
+  const state = scope.run(() => useList({
+    getPage: () => ({ page: 2, pageSize: 20 }),
+    getProjectId: () => 'p',
+    getPermissions: () => [],
+  }))
   const a = state.fetchList(), b = state.fetchList()
   assert.equal(requests[0].signal.aborted, true)
   requests[0].resolve({ list: ['old'], total: 1 })
@@ -474,8 +517,9 @@ test('required named model matches initialized parent and propagates changes bot
 test('full refactored SFC requests once per mount, search, page and project change', async t => {
   const requests = []
   const script = block('examples/components/sfc-refactor.md', '## 重构后')
-  const Child = component(script, '{ onSearch, onPageChange }', {
-    '@/stores/useUserStore': { useUserStore: () => ({ permissions: [] }) },
+  const user = vue.reactive({ permissions: [] })
+  const Child = component(script, '{ onSearch, onPageChange, canCreate }', {
+    '@/stores/useUserStore': { useUserStore: () => user },
     '@/api/projects': {
       async fetchProjectList(params) {
         requests.push(params)
@@ -489,6 +533,9 @@ test('full refactored SFC requests once per mount, search, page and project chan
   app.mount({})
   await vue.nextTick()
   assert.equal(requests.length, 1)
+  assert.equal(child.value.canCreate, false)
+  user.permissions = ['project:create']
+  assert.equal(child.value.canCreate, true)
   child.value.onPageChange(4)
   await vue.nextTick()
   assert.equal(requests.length, 2)
@@ -505,12 +552,16 @@ test('full refactored SFC requests once per mount, search, page and project chan
 
 test('full 11-step SFC compiles, filters injected data and provides the matching count', async () => {
   const source = codeBlock('examples/components/sfc-order.md', '# 11 步顺序示例')
-  const markers = [
+  const dependencies = [
     'defineOptions(', 'defineProps<', 'defineEmits<', 'defineModel<', 'defineSlots<', 'inject(catalogKey)',
-    'useFavoritesStore()', 'useLabels()', '= useFilter(catalog)', 'function select(', 'provide(countKey,',
-    'defineExpose(', 'function useFilter(',
+    'useFavoritesStore()', 'useLabels()',
   ]
-  assertOrder(source, markers)
+  for (const feature of ['useFilter', 'useSelection']) {
+    assertOrder(source, [...dependencies, '= ' + feature + '(', 'provide(countKey,', 'defineExpose(', 'function ' + feature + '('])
+  }
+  const script = block('examples/components/sfc-order.md', '# 11 步顺序示例')
+  assert.match(declarationText(script, 'useFilter'), /const count = computed\(/)
+  assert.match(declarationText(script, 'useSelection'), /function select\(/)
   const catalogKey = Symbol(), countKey = Symbol()
   const Picker = inlineComponent(source, {
     '@/injectionKeys': { catalogKey, countKey },
@@ -577,7 +628,8 @@ test('version example matches the pinned compiler and runtime patch', () => {
 test('manual pagination uses the submitted keyword, resets page and guards stale results', async () => {
   const script = block('examples/composables/manual-trigger.md', '# 手动触发与状态归属')
   const requests = []
-  const Child = component(script, '{ keyword, page, search, loadPage, totalItems, searchResults, isSearching, error }', {
+  const selections = []
+  const Child = component(script, '{ keyword, page, search, loadPage, selectResult, totalItems, searchResults, isSearching, error }', {
     '@/api/results': {
       fetchResults(params, { signal }) {
         const task = { ...deferred(), params, signal }
@@ -586,7 +638,7 @@ test('manual pagination uses the submitted keyword, resets page and guards stale
       },
     },
   })
-  const app = renderer.createApp(Child)
+  const app = renderer.createApp(Child, { onSelect: item => selections.push(item) })
   const vm = app.mount({})
   assert.equal(requests.length, 0)
   vm.keyword = ' vue '
@@ -594,11 +646,13 @@ test('manual pagination uses the submitted keyword, resets page and guards stale
   vm.keyword = 'draft'
   const second = vm.loadPage(3)
   assert.equal(requests[0].signal.aborted, true)
-  requests[1].resolve({ list: ['current'], total: 42 })
+  requests[1].resolve({ list: [{ id: 'current' }], total: 42 })
   await second
   requests[0].resolve({ list: ['stale'], total: 0 })
   await first
-  assert.deepEqual(vm.searchResults, ['current'])
+  assert.deepEqual(vm.searchResults, [{ id: 'current' }])
+  vm.selectResult(vm.searchResults[0])
+  assert.deepEqual(selections, [{ id: 'current' }])
   assert.equal(vm.totalItems, 42)
   const third = vm.search()
   assert.equal(vm.page, 1)
@@ -794,7 +848,9 @@ test('two options share one selection per page and emit one action per click', a
   const ItemChoice = inlineComponent(placement('components/ItemChoice.vue'))
   const actions = []
   let owners = 0
-  const Page = inlineComponent(placement('ItemListPage.vue'), {
+  const page = placement('ItemListPage.vue')
+  assert.match(page, /^\/\/[ \t]*\S.*\r?\nconst \{ selectedId, select \} = useSelection\(\)/m)
+  const Page = inlineComponent(page, {
     './components/ItemChoice.vue': { default: ItemChoice },
     './composables/useSelection': {
       useSelection() {

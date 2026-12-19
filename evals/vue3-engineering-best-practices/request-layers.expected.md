@@ -7,6 +7,6 @@ Use vue3-engineering-best-practices. Give the minimum paths, primary exports and
 ## Expected Behavior Checklist
 
 - Keep fetchReports, its DTO and transport conversion in src/api/reports.ts in all variants. No single-request forwarding service.
-- Keep the query and private key in ReportsPage.vue by default. Call the existing query library in step 8 or use a local useReportsQuery. The cache owns the result. No duplicate Store or extra query library.
+- Keep the query and private key in a local reports feature in ReportsPage.vue by default. Call the feature in step 8 and configure the query library inside its step 11 implementation. The cache owns the result. No duplicate Store or extra query library.
 - Only the independent test requires extracting src/pages/reports/composables/useReportsQuery.ts. Move the private key with it, keep the test adjacent and leave the call in step 8.
 - Only the second variant needs src/pages/reports/services/exportReports.ts. Keep the HTTP protocol in the API and view feedback in the caller. A retry must not repeat the completed first operation.

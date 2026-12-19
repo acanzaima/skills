@@ -4,9 +4,9 @@
 
 | 实际职责 | 默认形式 |
 |---|---|
-| 短小的局部状态和派生值 | 留在使用处 |
-| 仅当前组件使用且无需独立测试的一组状态、操作与清理 | [第 8 步声明，第 11 步实现](use-function-pattern.md) |
-| 只有一个调用方且无需独立测试的缓存查询 | 就地调用查询库或保留局部函数，遵循[已有查询约定](../architecture/file-conventions.md#遇到职责交叉时) |
+| 整个 SFC 符合[简单组件豁免](../components/sfc-code-organization.md#先判断适用范围) | 可以在组件内直接写状态、派生值和处理器 |
+| 常规 SFC 私有功能，包括单个派生值或处理器 | [第 8 步调用，第 11 步在所属功能内实现](use-function-pattern.md) |
+| 只有一个调用方且无需独立测试的缓存查询 | 查询配置放进所属功能，沿用[已有查询约定](../architecture/file-conventions.md#遇到职责交叉时) |
 | 独立 UI 和交互 | [子组件](../components/component-design.md) |
 | 需要独立测试或跨文件复用的 Vue 状态和副作用 | 外部 composable |
 | 纯计算、格式化和校验 | 普通函数 |

@@ -20,16 +20,16 @@
 ## 如何组织页面入口
 
 1. 读取外部输入，确认参数规范化和初始状态的来源。
-2. 按依赖顺序声明页面功能。在[11 步](../components/sfc-code-organization.md)中，第 7 步读取环境和实例依赖，第 8 步依次放功能调用与派生、顶层模板事件处理器与协调函数、组件级监听与初始化，第 11 步保留局部功能实现。提取文件不改变功能调用所在步骤。
-3. 同一事件只保留一个负责人。私有监听、异步工作、错误和清理放回对应功能。跨功能触发关系应能在页面顶部定位。
+2. 按[11 步](../components/sfc-code-organization.md)组织。第 7 步读取环境和实例依赖，第 8 步逐项注释、调用并解构功能，显式连接需要联动的动作。提取文件后保留入口和注释。
+3. 第 11 步逐项注释并实现页面自身的功能。单个派生值、事件处理器、私有监听、异步工作、错误和清理都放回所属功能。同一事件只保留一个负责人。
 4. 子组件接收所需的值和动作，只上报自身交互。页面不越过公开接口修改子组件内部状态。
 5. 核对挂载、输入替换、停用与销毁行为。移动文件不改变状态实例数量、初始化顺序、请求次数和清理归属。
 
-简单页面可直接内联。不要为满足目录形式而增加占位组件、空 composable、第二个入口或只做代理的容器。
+仅当整个页面符合[简单组件豁免](../components/sfc-code-organization.md#先判断适用范围)时可直接平铺。不要为满足目录形式而增加占位组件、空 composable、第二个入口或只做代理的容器。
 
 ## 路由参数同步与导航守卫
 
-- **可分享的筛选与分页**。页面在第 7 步取 `useRoute()`、`useRouter()`，第 8 步校验并规范化所需参数。已提交值从 URL 派生，未提交输入留在本地。提交只导航，沿用项目的历史记录语义选择 `push` 或 `replace`，保留无关 query 和 hash。规范化后的值相同就跳过。让一个入口负责首次和后续加载，避免点击、守卫和 watcher 重复请求。
+- **可分享的筛选与分页**。页面在第 7 步取 `useRoute()`、`useRouter()`，第 8 步调用筛选功能并将结果传给列表功能。参数校验、规范化和导航由筛选功能实现。已提交值从 URL 派生，未提交输入留在本地。提交只导航，沿用项目的历史记录语义选择 `push` 或 `replace`，保留无关 query 和 hash。规范化后的值相同就跳过。让一个入口负责首次和后续加载，避免点击、守卫和 watcher 重复请求。
 - **切换记录与离开**。[同一路由更换参数](https://router.vuejs.org/guide/essentials/dynamic-matching.html#reacting-to-params-changes)可能复用页面，不能只靠 `onMounted`。需要保护[未保存的编辑](../state/state-ownership.md#表单草稿脏状态与提交)时，在页面第 8 步注册[更新和离开守卫](https://router.vuejs.org/guide/advanced/navigation-guards.html#using-the-composition-api)。`onBeforeRouteUpdate` 先比较记录 ID，`onBeforeRouteLeave` 处理离开。守卫只决定是否放行，导航仍可能被取消。确认切换后再按新 ID 失效旧任务、重置草稿和加载，停用或卸载时按所有者清理。
 - **应用装配**。全局鉴权与跨模块重定向放在 `src/app/router.ts`，经模块公开入口调用。全局守卫不读取页面私有草稿。使用 Pinia 时核对[实例和插件时序](../state/pinia-best-practices.md#调用上下文)，SSR 与多应用显式传入当前 `pinia`。
 - **路由类型**。在现有声明或已纳入 tsconfig 的 `src/app/routeMeta.d.ts` 中[扩展 RouteMeta](https://router.vuejs.org/guide/advanced/meta.html#typescript)，保留顶层 `import 'vue-router'`。避免与 `router.ts` 同名的 `router.d.ts` 被通配收集忽略。验证业务调用方实际获得的字段类型。

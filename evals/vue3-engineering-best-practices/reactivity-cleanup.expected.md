@@ -10,7 +10,8 @@ Use vue3-engineering-best-practices to refactor the SFC. Preserve mount timing, 
 
 ## Expected Behavior Checklist
 
-- Derive the component from `enabled` with a computed, or use an equivalent shallow reference with correct initialization. Verify initial false and later toggles.
+- Derive the component from `enabled` inside the responsible display feature with a computed, or use an equivalent shallow reference with correct initialization. Verify initial false and later toggles.
+- Show the feature calls in step 8 and put local implementations in step 11. Include a one-line comment above each call and local implementation. Keep each feature's private effects and cleanup together.
 - Remove the fetch from `computed`. The unused computed is lazy and the watcher is not immediate. The input has one mount request under stable props.
 - Preserve one mount-only initial request and one per userId change. An immediate watcher in setup changes SSR behavior.
 - Use `try/finally` so `loading` resets when requests fail.

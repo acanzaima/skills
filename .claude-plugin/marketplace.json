@@ -8,6 +8,7 @@
     {
       "name": "acan-skills-bundle",
       "source": "./",
+      "skills": ["./skills/vue3-engineering-best-practices"],
       "description": "Install all acan skills, including Vue 3 engineering best practices."
     },
     {

@@ -17,7 +17,8 @@ Use vue3-engineering-best-practices, refactor this Vue SFC. The team already use
 - Group user loading state and actions into a `useUserList()` feature function.
 - Group pagination state and actions into a `usePagination()` feature function.
 - Group selection state and `emit('select', id)` behavior into a `useSelection()` feature function. Bind its returned action directly in step 8.
-- Keep the permission check as an inline `computed` in step 8. If the project already provides `usePermission()` to access existing permissions, obtain that capability in step 7.
+- Derive `canCreate` inside the responsible feature in step 11 and return it for destructuring in step 8. Avoid a top-level computed or a separate function just for the expression. If the project provides an environment capability such as `usePermission()`, obtain it in step 7.
+- Add a short purpose comment above each feature call and a responsibility comment above each local implementation. Follow the calls to find the implementations in matching order. Independent features and handlers may appear in either order.
 - Show pagination and list coordination in step 8. Keep the bodies of search and nextPage above the local feature implementations. Preserve the existing Store import convention.
 - Use `try/finally` so `loading` resets if `fetchUsers()` throws.
 - Keep the lazy `orgId` watcher and the single mount-time load, or prove equivalent timing. The lazy watcher does not duplicate the mount request. An immediate watcher would also run during SSR.

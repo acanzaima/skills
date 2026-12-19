@@ -9,8 +9,13 @@ import { fetchResults, type SearchResult } from '@/api/results'
 
 const emit = defineEmits<{ select: [item: SearchResult] }>()
 
-const { keyword, page, searchResults, totalItems, isSearching, error, search, loadPage } = useSearch()
+// 提交搜索、翻页和选择结果
+const {
+  keyword, page, searchResults, totalItems, isSearching, error,
+  search, loadPage, selectResult
+} = useSearch()
 
+// 分开保存输入和已提交值，只接受当前查询的结果
 function useSearch() {
   const page = ref(1)
   const pageSize = ref(10)
@@ -52,6 +57,10 @@ function useSearch() {
     }
   }
 
+  function selectResult(item: SearchResult) {
+    emit('select', item)
+  }
+
   onScopeDispose(() => {
     disposed = true
     active?.abort()
@@ -59,9 +68,9 @@ function useSearch() {
     isSearching.value = false
   })
 
-  return { keyword, page, searchResults, totalItems, isSearching, error, search, loadPage }
+  return { keyword, page, searchResults, totalItems, isSearching, error, search, loadPage, selectResult }
 }
 </script>
 ```
 
-此处省略模板。提交绑定 `search`，分页绑定 `loadPage(next)`，选中绑定 `emit('select', item)`。此处页码只由本次查询维护，随提交值放在同一功能内部。若分页是独立功能，跨功能协调放在第 8 步，参考[显式传递分页依赖的列表](../components/sfc-refactor.md)。测试除了看调用次数，还要比较参数、返回的 total、未提交输入和失败后的展示。
+此处省略模板。提交绑定 `search`，分页绑定 `loadPage(next)`，选中绑定 `selectResult(item)`。此处页码只由本次查询维护，随提交值放在同一功能内部。若分页是独立功能，跨功能协调放在第 8 步，参考[显式传递分页依赖的列表](../components/sfc-refactor.md)。测试除了看调用次数，还要比较参数、返回的 total、未提交输入和失败后的展示。

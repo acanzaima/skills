@@ -4,8 +4,8 @@
 
 | 谁需要选择逻辑 | 实现放在哪里 | 谁在第 8 步调用 |
 |---|---|---|
-| 页面持有一个选中值，子组件只展示和上报 | 页面内联 `ref` 和事件处理器 | 无需额外函数 |
-| 页面独有一组选择、限制和重置规则 | 页面第 11 步局部 `function useSelection()` | 页面一次 |
+| 整页符合[简单组件豁免](../../reference/components/sfc-code-organization.md#先判断适用范围)，只持有一个选中值 | 页面内联 `ref` 和事件处理器 | 无需额外函数 |
+| 常规页面独有选择功能，哪怕只有选中值和一个动作 | 页面第 11 步局部 `function useSelection()` | 页面一次 |
 | 同一页面文件内有两个独立选择区，规则相同且无需单测 | 仍只定义一个局部 `useSelection` | 页面调用两次，各持有一份状态 |
 | `ItemPicker` 独用，需单独测试 | `src/pages/item-list/components/item-picker/composables/useSelection.ts` | 每个 `ItemPicker` 实例一次 |
 | 页面持有选择，需单独测试 | `src/pages/item-list/composables/useSelection.ts` | 页面一次，子组件接收结果 |
@@ -41,6 +41,7 @@ export function useSelection() {
 import ItemChoice from './components/ItemChoice.vue'
 import { useSelection } from './composables/useSelection'
 
+// 两个选项共享本页的选中值
 const { selectedId, select } = useSelection()
 </script>
 

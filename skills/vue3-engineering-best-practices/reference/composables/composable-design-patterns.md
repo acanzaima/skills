@@ -204,7 +204,7 @@ function isEngineId(value: unknown): value is EngineId {
 - 仅当前组件使用的 UI 状态（如弹窗开关）
 - DOM 直接操作（通过 ref）
 
-需要在调用方保留状态所有权时，可[通过 ref 和函数传递明确依赖](../../examples/composables/collection.md)。仅供当前组件使用的开关可以直接用 `const visible = ref(false)`。焦点、键盘和清理逻辑若需要独立测试或跨文件复用，再按使用范围提取文件。
+在常规 SFC 中，上述逻辑归入第 11 步的[局部功能](use-function-pattern.md)。例如将 `visible` 和 `openEditor` 都放在 `useEditor` 内，第 8 步解构使用。需要在调用方保留状态所有权时，可[通过 ref 和函数传递明确依赖](../../examples/composables/collection.md)。焦点、键盘和清理逻辑若需要独立测试或跨文件复用，再按使用范围提取文件。
 
 ## 8. 异步任务
 

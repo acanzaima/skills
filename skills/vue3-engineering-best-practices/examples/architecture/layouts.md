@@ -88,7 +88,7 @@ import { previewRoutes } from '../modules/preview'
 export const routes = [...itemsRoutes, ...previewRoutes]
 ```
 
-评审 `/preview` 时，先从 `app/router.ts` 到 `modules/preview/index.ts`，再从 `routes.ts` 的动态导入找到 `PreviewPage.vue`。页面第 5 步取客户端，第 8 步调用 `fetchItems`。沿 `@/modules/items` 的具名导出找到 `api/items.ts`。应用启动时只需组装路由，避免从任一入口静态导出页面。
+评审 `/preview` 时，先从 `app/router.ts` 到 `modules/preview/index.ts`，再从 `routes.ts` 的动态导入找到 `PreviewPage.vue`。页面第 5 步取客户端，第 8 步调用 `usePreview`。从第 11 步的 `fetchItems` 沿 `@/modules/items` 的具名导出找到 `api/items.ts`。应用启动时只需组装路由，避免从任一入口静态导出页面。
 
 如果在单模块项目中首次加入 `preview`，保留旧页面和路由。`src/public.ts` 用 `export { fetchItems } from './api/items'` 公开原查询，预览页改从 `@/public` 导入。仅为新增模块创建 `modules/preview/`。已有公开入口时沿用。
 
@@ -159,14 +159,23 @@ export async function fetchItems(http: HttpClient): Promise<string[]> {
 import { inject } from 'vue'
 import { fetchItems } from '@/modules/items'
 import { httpKey } from '@/shared/injectionKeys'
+import type { HttpClient } from '@/shared/services/createHttpClient'
 
 const http = inject(httpKey)
 if (!http) throw new Error('HTTP client is required')
-const items = await fetchItems(http)
+
+// 加载本次请求的预览文案
+const { previewText } = await usePreview(http)
+
+// 按接口返回顺序将条目合并成一行
+async function usePreview(client: HttpClient) {
+  const items = await fetchItems(client)
+  return { previewText: items.join(', ') }
+}
 </script>
 
 <template>
-  <p>{{ items.join(', ') }}</p>
+  <p>{{ previewText }}</p>
 </template>
 ```
 

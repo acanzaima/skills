@@ -1,6 +1,6 @@
 # script setup 最佳实践
 
-组织整份 SFC 时遵循[11 步顺序](sfc-code-organization.md)。这里按问题查阅，片段省略无关部分。先核对目标项目的[编译器、运行时和类型工具](../engineering/version-compatibility.md)。改动公共接口前先确认[组件契约](component-api-design.md)。
+组织整份 SFC 时遵循[11 步顺序](sfc-code-organization.md)。本页按 API 展示片段，省略无关部分。将片段用于常规 SFC 时，派生、动作和副作用放进第 11 步的所属功能，第 8 步调用并解构。先核对目标项目的[编译器、运行时和类型工具](../engineering/version-compatibility.md)。改动公共接口前先确认[组件契约](component-api-design.md)。
 
 ## 组件名与选项
 
@@ -198,11 +198,18 @@ import { useTemplateRef } from 'vue'
 
 const input = useTemplateRef<HTMLInputElement>('input')
 
-function focus() {
-  input.value?.focus()
-}
+// 向父组件提供输入框聚焦命令
+const { focus } = useInputFocus()
 
 defineExpose({ focus })
+
+// 仅在输入框已经挂载时移动焦点
+function useInputFocus() {
+  function focus() {
+    input.value?.focus()
+  }
+  return { focus }
+}
 </script>
 
 <template>
@@ -232,8 +239,16 @@ export const themeKey: InjectionKey<Readonly<Ref<'light' | 'dark'>>> = Symbol('t
 import { provide, readonly, ref } from 'vue'
 import { themeKey } from './injectionKeys'
 
-const theme = ref<'light' | 'dark'>('light')
+// 提供当前页面的主题
+const { theme } = useTheme()
+
 provide(themeKey, readonly(theme))
+
+// 每个页面实例独立持有主题，默认使用浅色
+function useTheme() {
+  const theme = ref<'light' | 'dark'>('light')
+  return { theme }
+}
 ```
 
 ```ts

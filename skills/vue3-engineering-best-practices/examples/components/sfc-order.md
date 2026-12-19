@@ -21,29 +21,37 @@ if (!catalog) throw new Error('Catalog provider is required')
 const favoritesStore = useFavoritesStore()
 const { searchLabel } = useLabels()
 
-// 功能入口
-const { keyword, rows, reset } = useFilter(catalog)
-const count = computed(() => rows.value.length)
+// 筛选商品并提供匹配数量
+const { keyword, rows, count, reset } = useFilter(catalog)
 
-function select(id: string) {
-  selected.value = id
-  emit('select', id)
-}
+// 选择商品并通知父组件
+const { select } = useSelection()
 
 provide(countKey, count)
 defineExpose({ reset })
 
-// 筛选
+// 按收藏范围和关键字筛选，重置时只清空关键字
 function useFilter(source: Readonly<{ value: readonly { id: string, name: string }[] }>) {
   const keyword = ref('')
   const rows = computed(() => source.value.filter(item =>
     (!props.favoritesOnly || favoritesStore.isFavorite(item.id)) &&
     item.name.includes(keyword.value.trim())
   ))
+  const count = computed(() => rows.value.length)
+
   function reset() {
     keyword.value = ''
   }
-  return { keyword, rows, reset }
+  return { keyword, rows, count, reset }
+}
+
+// 先更新绑定的商品 ID，再发出选择事件
+function useSelection() {
+  function select(id: string) {
+    selected.value = id
+    emit('select', id)
+  }
+  return { select }
 }
 </script>
 
@@ -57,9 +65,11 @@ function useFilter(source: Readonly<{ value: readonly { id: string, name: string
 </template>
 ```
 
-`useLabels` 取得环境文案，`useFilter` 承担当前筛选功能（此处仅为演示第 8/11 步的分组形式；若组件仅有少量独立状态且无需成组管理，可直接内联在第 8 步）。模板的顶层处理器 `select` 与功能调用都在第 8 步，`reset` 的实现跟随第 11 步的 `useFilter`。筛选的必需输入 `catalog` 显式传入，局部实现可以闭包读取已初始化的 props 和 Store。
+先读到 `defineExpose` 为止。第 7 步的 `useLabels` 取得环境文案，第 8 步列出筛选和选择两项功能。可以直接看出 `count` 给下游、`reset` 给父组件、`select` 给模板使用。
 
-没有上述依赖的常规列表，参见[分页、列表与选择的前后对照](../components/sfc-refactor.md)。极简组件可直接内联，不必套用 11 步分组：
+查匹配数量时，从 `count` 所在行跳到 `useFilter`，能同时看到筛选规则和数量计算。`count` 只有一个派生表达式，仍随筛选实现。查点击时的事件顺序，从 `select` 所在行跳到 `useSelection`。它只有一个动作，也有明确的业务职责。两项功能互不依赖，调换时保持第 11 步与调用顺序一致即可。
+
+涉及跨功能协调时，参见[分页、列表与选择的前后对照](../components/sfc-refactor.md)。
 
 ## 简单组件对照
 
