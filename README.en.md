@@ -10,7 +10,9 @@ Agent skills by acan.
 
 [vue3-engineering-best-practices](skills/vue3-engineering-best-practices/SKILL.md) · **2.0.0** · Vue 3.3+, Composition API and TypeScript
 
-Help AI agents organize Vue 3 code predictably. Identify the owner first. Keep resource APIs and stores at the module root. Place other files in the narrowest scope that serves their consumers. Respect existing constraints and keep local fixes focused.
+Help AI agents organize Vue 3 code predictably. Reviewers can follow a route or call site to its entry point, read the interface, dependencies and feature calls at the top of an SFC, then jump to the implementation.
+
+Keep resource APIs and stores at the module root by default. Place other implementations close to their direct consumers. Decide separately who owns each state instance and its cleanup. Two children can call the same selection function independently. When they display the same selection, their common parent owns it. Respect existing constraints and keep local fixes focused.
 
 | Task | Guide |
 |---|---|

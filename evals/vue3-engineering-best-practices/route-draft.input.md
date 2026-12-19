@@ -1,0 +1,3 @@
+A single-module Vue 3 SPA has src/app/router.ts and src/pages/item-edit/ItemEditPage.vue. The route /items/:id/edit reuses the page when the id changes. A later guard can still cancel navigation. The page's two child panels edit one draft. Changing the tab query must preserve edits. Unsaved changes require confirmation before leaving or switching items.
+
+The existing src/api/items.ts exposes saveItem. Saving can return the canonical item or no body. Users may continue editing while the save is pending. After a confirmed switch the new item may be saved before the old request settles. No shared store is required. The draft behavior needs its own test.

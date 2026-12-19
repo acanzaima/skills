@@ -15,4 +15,4 @@
 
 局部函数可闭包读取稳定的组件依赖（如 props、emit、已取得的 Store）。其他功能提供的值、写入动作和初始化时必须就绪的输入在第 8 步显式传递。跨功能决策留在调用方。提取为独立文件后，原有闭包依赖改为参数、getter 或显式注入。见[功能间协调](cross-feature-dependencies.md)。
 
-局部功能有独立测试需求或实际复用时再[提取文件](feature-extraction.md)。移动前后比较返回契约、调用次数、响应性、作用域和清理时机。按需对照[手动触发示例](../../examples/composables/manual-trigger.md)。
+局部功能有独立测试需求或跨文件复用时再[提取文件](feature-extraction.md)。移动前后比较返回契约、调用次数、响应性、作用域和清理时机。按需对照[手动触发示例](../../examples/composables/manual-trigger.md)。

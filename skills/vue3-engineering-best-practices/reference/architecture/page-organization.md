@@ -10,10 +10,10 @@
 |---|---|
 | 路由或宿主输入、依赖获取、功能间协调 | 页面入口 |
 | 仅本页需要的具名 UI 区块 | 页面内 `components/` |
-| 页面入口需要独立提取或同页多个子树共用的响应式逻辑 | 页面内 `composables/` |
+| 页面逻辑需独立测试、入口与子组件直接复用，或多个独立子树直接复用 | 页面内 `composables/` |
 | 资源 API 与 DTO、Pinia Store，即使只服务本页 | 所属模块根的 `api/`、`stores/` |
 | 仅某个子组件使用的交互逻辑，包括需要单测的逻辑 | 子组件内或其[私有目录](../components/component-design.md#组件文件) |
-| 多页复用且语义相同的能力 | 提升到所属模块的对应目录 |
+| 多页直接复用且语义相同的能力 | 提升到所属模块的对应目录，组件组内私有实现仍跟随组件 |
 
 文件路由项目按框架生成规则保留入口。可能被误注册为路由的私有文件放在项目已有的非路由目录，无先例时按[入口适配](project-structure.md#其他入口与工程形态)处理。
 
@@ -29,8 +29,7 @@
 
 ## 路由参数同步与导航守卫
 
-- **URL 参数为单一权威源**。当筛选、分页或标签页需要支持链接分享与浏览器前进/后退时，以规范化后的 `route.query` / `route.params` 作为权威状态：展示和请求从路由派生，用户提交或切换时调用 `router.replace`（同步筛选条件）或 `router.push`（可回退的视图切换）。比较规范化后的目标参数再触发导航，避免用两个互写的 `watch` 制造循环或冗余历史记录。
-- **同路由参数复用**。仅路由参数变化时 Vue Router 默认复用页面组件实例，不重新触发 `onMounted`。随参数加载数据使用监听规范化后的参数或 `onBeforeRouteUpdate`，并保证前一次异步请求失效与清理。
-- **导航守卫与依赖归属**。全局鉴权与跨模块重定向放在应用装配层（如 `src/app/router.ts`），经模块公开入口调用所需契约，不深链模块私有文件。守卫内读取 Pinia Store 时核对[实例归属与插件安装顺序](../state/pinia-best-practices.md#调用上下文)，SSR 与多应用显式传入当前请求的 `pinia`。
-- **离开拦截与清理**。未保存编辑拦截使用组件内 `onBeforeRouteLeave` 配合[表单脏状态](../state/state-ownership.md#表单草稿脏状态与提交)；确认离开后由对应所有者停止轮询和未决请求。组件外的 `router.beforeEach` 不直接读取某个页面的私有草稿状态。
-- **元信息类型**。路由 `meta` 字段通过模块增强统一扩展 `vue-router` 的 `RouteMeta`（如放在 `src/app/router.d.ts`），不在业务页面反复使用 `route.meta as any`。
+- **可分享的筛选与分页**。页面在第 7 步取 `useRoute()`、`useRouter()`，第 8 步校验并规范化所需参数。已提交值从 URL 派生，未提交输入留在本地。提交只导航，沿用项目的历史记录语义选择 `push` 或 `replace`，保留无关 query 和 hash。规范化后的值相同就跳过。让一个入口负责首次和后续加载，避免点击、守卫和 watcher 重复请求。
+- **切换记录与离开**。[同一路由更换参数](https://router.vuejs.org/guide/essentials/dynamic-matching.html#reacting-to-params-changes)可能复用页面，不能只靠 `onMounted`。需要保护[未保存的编辑](../state/state-ownership.md#表单草稿脏状态与提交)时，在页面第 8 步注册[更新和离开守卫](https://router.vuejs.org/guide/advanced/navigation-guards.html#using-the-composition-api)。`onBeforeRouteUpdate` 先比较记录 ID，`onBeforeRouteLeave` 处理离开。守卫只决定是否放行，导航仍可能被取消。确认切换后再按新 ID 失效旧任务、重置草稿和加载，停用或卸载时按所有者清理。
+- **应用装配**。全局鉴权与跨模块重定向放在 `src/app/router.ts`，经模块公开入口调用。全局守卫不读取页面私有草稿。使用 Pinia 时核对[实例和插件时序](../state/pinia-best-practices.md#调用上下文)，SSR 与多应用显式传入当前 `pinia`。
+- **路由类型**。在现有声明或已纳入 tsconfig 的 `src/app/routeMeta.d.ts` 中[扩展 RouteMeta](https://router.vuejs.org/guide/advanced/meta.html#typescript)，保留顶层 `import 'vue-router'`。避免与 `router.ts` 同名的 `router.d.ts` 被通配收集忽略。验证业务调用方实际获得的字段类型。

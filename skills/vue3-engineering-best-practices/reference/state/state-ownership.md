@@ -23,36 +23,9 @@
 
 ## 表单草稿、脏状态与提交
 
-- **隔离草稿与权威源**。编辑已有记录时从权威数据（Props、查询缓存或 Store）拷贝出本地草稿，不直接原地修改外部对象。明确外部数据变化时的同步策略：切换记录 ID 时显式重置草稿与基准快照；后台轮询刷新不应静默覆盖用户尚未保存的编辑。
-- **脏状态由派生得出**。`isDirty` 优先比较当前草稿与基准快照，不在各个输入事件中手工维护布尔开关，避免改回原值或重置后状态失准。
-- **提交防重与失败保底**。提交属于[不能重复的写入](../engineering/async-and-error-handling.md#并发语义)：`submitting` 期间忽略重复点击，仅在服务端确认成功后推进基准快照并更新权威源；提交失败时保留用户草稿与明确错误提示，不清空输入。
-- **拆分与离开拦截**。多区块表单由最近公共上层（页面或表单容器）持有草稿、校验与提交，子表单组件通过明确接口或只读视图加动作交互。需要阻止误离开时，在页面入口用 `onBeforeRouteLeave` 读取 `isDirty`，参见[路由守卫](../architecture/page-organization.md#路由参数同步与导航守卫)。
+- 页面或表单容器持有一份草稿、校验和提交入口。子表单接收值并上报修改。仅当前页面调用时，先在第 8 步调用局部 `useDraft`，第 11 步实现。需要独立测试再提取到页面的 `composables/useDraft.ts`。
+- 从 props、查询缓存或 Store 分别复制基准快照与可编辑草稿。由两者的差异派生 `isDirty`。用户改回原值后应恢复干净状态，后台刷新不能静默覆盖编辑。
+- [提交防重](../engineering/async-and-error-handling.md#并发语义)。成功后以服务端确认的结果为基准。若没有响应体，使用**提交时**的快照。保留等待期间的新编辑。失败时保留草稿，由调用方处理错误。
+- [离开页面或切换记录](../architecture/page-organization.md#路由参数同步与导航守卫)时先检查未保存的编辑。确认切换后再重置，旧请求的成功、错误和清理都不能影响新记录。
 
-```ts
-import { computed, ref, shallowRef, type Ref } from 'vue'
-
-export function useDraft<T>(initial: T, isEqual: (a: T, b: T) => boolean, clone: (value: T) => T) {
-  const baseline = shallowRef<T>(clone(initial))
-  const draft = ref(clone(initial)) as Ref<T>
-  const submitting = ref(false)
-  const isDirty = computed(() => !isEqual(draft.value, baseline.value))
-
-  function reset(next: T = baseline.value) {
-    baseline.value = clone(next)
-    draft.value = clone(next)
-  }
-
-  async function submit(save: (value: T) => Promise<T | void>) {
-    if (submitting.value) return
-    submitting.value = true
-    try {
-      const saved = await save(clone(draft.value))
-      reset(saved === undefined ? draft.value : saved)
-    } finally {
-      submitting.value = false
-    }
-  }
-
-  return { draft, isDirty, submitting, reset, submit }
-}
-```
+参见[两个子表单共用一份草稿的示例](../../examples/composables/draft.md)，对照提交时快照、后续编辑和记录切换。

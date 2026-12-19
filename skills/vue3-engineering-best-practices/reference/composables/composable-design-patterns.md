@@ -91,28 +91,33 @@ SSR 与多应用场景下应按请求或应用实例创建事件总线（例如�
 ```typescript
 // 假设项目已采用 localforage，调用方传入已创建并复用的 store 实例。
 import { computed, getCurrentScope, onScopeDispose, ref } from 'vue'
-import type { LocalForage } from 'localforage'
 
-export function useLocalForage(store: Pick<LocalForage, 'getItem' | 'setItem'>) {
+type AsyncStorage = {
+  getItem<T>(key: string): Promise<T | null>
+  setItem<T>(key: string, value: T): Promise<T>
+}
+
+export function useLocalForage(store: AsyncStorage) {
   const pending = ref(0)
-  const loading = computed(() => pending.value > 0)
   let disposed = false
+  const loading = computed(() => pending.value > 0)
 
-  async function track<T>(task: Promise<T>): Promise<T> {
+  async function track<T>(start: () => Promise<T>): Promise<T> {
+    if (disposed) throw new Error('Scope already disposed')
     pending.value++
     try {
-      return await task
+      return await start()
     } finally {
       if (!disposed) pending.value--
     }
   }
 
   function getItem<T>(key: string): Promise<T | null> {
-    return track(store.getItem<T>(key))
+    return track(() => store.getItem<T>(key))
   }
 
   function setItem<T>(key: string, value: T): Promise<T> {
-    return track(store.setItem(key, value))
+    return track(() => store.setItem(key, value))
   }
 
   if (getCurrentScope()) {
@@ -129,7 +134,7 @@ export function useLocalForage(store: Pick<LocalForage, 'getItem' | 'setItem'>) 
 **特征**：
 - 复用外部传入的存储实例，避免按调用重复创建实例
 - 提供 `loading` 状态，并行操作用 `pending` 计数，任意任务未完成时 `loading` 保持 `true`；不使用搜索场景的“最新请求覆盖”契约
-- `try/finally` 保证状态重置，作用域销毁后停止回写 `pending`；底层 IndexedDB 读写无法中途撤回，调用方在 `await` 后更新组件状态前仍需确认当前作用域有效
+- `try/finally` 保证状态重置。作用域销毁后拒绝新操作，已有任务结束时跳过回写。调用方在 `await` 后更新组件状态前仍需确认当前作用域有效
 - 支持泛型返回值
 
 **何时使用**：封装 IndexedDB、fetch、文件读取等独立并行的异步操作。
@@ -156,7 +161,7 @@ export function useLocalForage(store: Pick<LocalForage, 'getItem' | 'setItem'>) 
 
 ### 泛型与输入约束
 
-[存储示例](#模式-4异步资源)用泛型表达每个 key 的值类型。若合法输入来自固定配置，可从配置推导联合类型，给调用方补全提示。对外部提供的任意字符串先做运行时校验。
+[存储示例](#模式-4异步资源)只依赖 [localForage 提供的两个方法](https://github.com/localForage/localForage/blob/master/typings/localforage.d.ts)。泛型描述单次调用的值类型，不能约束同一 key 的后续读写。若合法输入来自固定配置，可从配置推导联合类型。对外部提供的任意字符串先做运行时校验。
 
 ```ts
 const engines = ['local', 'remote'] as const
@@ -199,7 +204,7 @@ function isEngineId(value: unknown): value is EngineId {
 - 仅当前组件使用的 UI 状态（如弹窗开关）
 - DOM 直接操作（通过 ref）
 
-需要在调用方保留状态所有权时，可[通过 ref 和函数传递明确依赖](../../examples/composables/collection.md)。仅供当前组件使用的开关可以直接用 `const visible = ref(false)`。焦点、键盘和清理逻辑若需要独立测试或实际复用，再按使用范围提取文件。
+需要在调用方保留状态所有权时，可[通过 ref 和函数传递明确依赖](../../examples/composables/collection.md)。仅供当前组件使用的开关可以直接用 `const visible = ref(false)`。焦点、键盘和清理逻辑若需要独立测试或跨文件复用，再按使用范围提取文件。
 
 ## 8. 异步任务
 

@@ -2,10 +2,11 @@
 
 ## Task Prompt
 
-Use vue3-engineering-best-practices to choose a location, filename, export and call site. Then explain the smallest change if a second page in the same module needs the same behavior.
+Use vue3-engineering-best-practices to choose the paths, imports, export and call sites. Compare two independent changes to the baseline. First, both children must display and update one selection. Second, a new page in this module directly uses the same logic with independent state.
 
 ## Expected Behavior Checklist
 
-- Choose src/pages/item-list/composables/useSelection.ts with a named useSelection export and a test beside it by default.
-- Call once per independent owner. Reuse of an implementation must not accidentally share state.
-- For same-module reuse, move to src/composables/useSelection.ts. Avoid a new module, global Store, shared layer or re-export chain.
+- Choose src/pages/item-list/composables/useSelection.ts with a named useSelection export and useSelection.spec.ts beside it.
+- Both children import ../composables/useSelection and call once per instance in step 8. An edit in one leaves the other unchanged.
+- For one selection, keep the same tested file. Only ItemListPage.vue imports ./composables/useSelection and calls it once. Pass the result down and report changes up. Check one update per action and isolation between page instances.
+- For the extra page, move the implementation and test to src/composables/. Keep the two original owners and add the new one. Avoid a module, global Store, shared layer or re-export chain.

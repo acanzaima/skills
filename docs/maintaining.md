@@ -32,7 +32,7 @@
 - [ ] `npm ci --ignore-scripts` 后运行 `npm test`。检查结构、Markdown 代码块与内链锚点、资料索引完整性、Golden 输入和预期配对，并在锁定的 Vue 版本下运行选定示例。记录失败和未运行的项目。
 - [ ] 更新稳定基线时一并修改 Vue、`@vue/compiler-sfc`、lockfile、[SKILL.md](../skills/vue3-engineering-best-practices/SKILL.md) 和[版本兼容性](../skills/vue3-engineering-best-practices/reference/engineering/version-compatibility.md)。核对变更记录，新增可复现的行为断言。
 - [ ] `npm test` 会用 `vue-tsc` 严格检查选定示例和临时消费方，包含 `exactOptionalPropertyTypes`。另在目标项目验证公开类型、完整构建和浏览器交互。Agent 输出按下方清单单独记录。
-- [ ] 检查 [SKILL.md](../skills/vue3-engineering-best-practices/SKILL.md#资料索引与按需查阅) 到各领域文档和示例的入口完整。
+- [ ] 检查 [SKILL.md](../skills/vue3-engineering-best-practices/SKILL.md#资料索引与按需查阅) 中的每条说明仍与正文相符。`npm test` 对照实际文件检查索引漏项、重复项和路径。
 - [ ] 检查新增示例符合[安全边界](../skills/vue3-engineering-best-practices/reference/engineering/security-boundaries.md)，不包含远程脚本注入、未校验外部 URL、隐式执行第三方内容或 SSR 全局单例等高风险模式。
 - [ ] 对示例中的“GOOD / 生产级”代码做行为复核：请求次数、初始化时序、竞态、清理是否真的正确。
 - [ ] 用 golden cases 手动验证 agent 输出是否仍符合期望；同时记录 pass/fail，而不只是“看起来对”。
@@ -50,7 +50,7 @@ Golden cases 存放在 [evals/vue3-engineering-best-practices/](../evals/vue3-en
 
 每次记录：skill 版本/工作区 revision、模型和版本、目标 Vue/工具链、完整提示词、输出文件、各检查项 pass/fail 与证据。正确性项和“不引入无关重构”项应全部通过；未执行记为 not-run，不能记为通过。不用一个总分掩盖编译失败或行为错误。
 
-同时抽查小项目、存量模块、跨域依赖、组件拆分、常规 SFC 和简单组件。检查能否说明文件归属与状态所有者，避免只奖励增加结构。
+同时抽查小项目、存量模块、跨域依赖、组件拆分、常规 SFC 和简单组件。一次只改变一个条件，记录应改变和应保持的部分。比如 [placement-scope](../evals/vue3-engineering-best-practices/placement-scope.expected.md) 中，共享一份状态只改变调用位置和次数。第二页直接复用才改变文件范围。[private-child](../evals/vue3-engineering-best-practices/private-child.expected.md) 则区分复用整个组件和只复用其私有逻辑。
 
 ## 示例维护
 

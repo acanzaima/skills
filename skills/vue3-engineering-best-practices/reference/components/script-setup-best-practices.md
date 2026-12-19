@@ -197,11 +197,12 @@ const { toggleTheme } = store
 import { useTemplateRef } from 'vue'
 
 const input = useTemplateRef<HTMLInputElement>('input')
-defineExpose({ focus })
 
 function focus() {
   input.value?.focus()
 }
+
+defineExpose({ focus })
 </script>
 
 <template>

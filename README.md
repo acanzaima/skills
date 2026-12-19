@@ -10,7 +10,9 @@ acan 的 Agent Skills。
 
 [vue3-engineering-best-practices](skills/vue3-engineering-best-practices/SKILL.md) · **2.0.0** · Vue 3.3+、Composition API、TypeScript
 
-指导 AI 写出组织方式可预测的 Vue 3 代码。先按职责确认归属。资源 API 和 Store 默认放在所属模块根下，其余文件按实际使用范围就近放置。存量项目沿用现有约束，局部修复不附带目录迁移。
+指导 AI 写出组织方式可预测的 Vue 3 代码。评审时，从路由或调用点找到入口，从 SFC 顶部读出接口、依赖和功能，再按需查看实现。
+
+资源 API 和 Store 默认放在所属模块根下。其他实现按直接使用方就近放置，状态由实际负责写入和清理的实例持有。例如两个子组件可以复用同一个选择函数，各自持有选中值。需要显示同一份选择时，由共同父级持有一次。存量项目沿用现有约束，局部修复不附带目录迁移。
 
 | 任务 | 参考 |
 |---|---|

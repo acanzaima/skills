@@ -35,14 +35,15 @@ function block(file, heading) {
   return descriptor.scriptSetup.content
 }
 
-function evaluate(source, bindings, result) {
+function evaluate(source, bindings, result, imports = {}) {
   const js = ts.transpileModule(source, {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
   }).outputText
   return new Function('exports', 'require', ...Object.keys(bindings), `${js}\nreturn ${result}`)(
     {}, name => {
-      assert.equal(name, 'vue', `Unexpected uninjected import: ${name}`)
-      return vue
+      if (name === 'vue') return vue
+      assert.ok(Object.hasOwn(imports, name), `Unexpected import: ${name}`)
+      return imports[name]
     }, ...Object.values(bindings),
   )
 }
@@ -69,23 +70,24 @@ function deferred() {
 }
 
 // A real Vue component instance without a browser DOM, for props/model lifecycle tests.
-const renderer = vue.createRenderer({
+const host = {
   insert() {}, remove() {}, patchProp() {}, setText() {}, setElementText() {},
   createElement: () => ({}), createText: () => ({}), createComment: () => ({}),
   parentNode: () => null, nextSibling: () => null,
-})
+}
+const renderer = vue.createRenderer(host)
 
-function inlineComponent(source, bindings, isProd = false) {
+function inlineComponent(source, imports = {}, isProd = false) {
   const { descriptor, errors } = parse(source)
   assert.deepEqual(errors, [])
   const compiled = compileScript(descriptor, { id: 'fixture', genDefaultAs: 'Component', inlineTemplate: true, isProd })
-  return evaluate(`${compiled.content}\nexport default Component`, bindings, 'exports.default')
+  return evaluate(`${compiled.content}\nexport default Component`, {}, 'exports.default', imports)
 }
 
-function component(script, exposed, bindings = {}) {
+function component(script, exposed, imports = {}) {
   const source = `<script setup lang="ts">${script}\ndefineExpose(${exposed})</script>`
   const compiled = compileScript(parse(source).descriptor, { id: 'fixture', genDefaultAs: 'Component' })
-  const result = evaluate(`${compiled.content}\nexport default Component`, bindings, 'exports.default')
+  const result = evaluate(`${compiled.content}\nexport default Component`, {}, 'exports.default', imports)
   result.render = () => null
   return result
 }
@@ -111,6 +113,20 @@ test('distribution metadata, install commands and evaluation prompts agree with 
     const prompt = readFileSync(new URL(file, evalsDir), 'utf8').split('## Task Prompt')[1].split('## Expected Behavior Checklist')[0]
     assert.ok(prompt.includes(name), file)
   }
+})
+
+test('the directory index lists each guide and example once with its actual path', () => {
+  const section = read('SKILL.md').split('## 资料索引与按需查阅')[1]?.split(/^## /m)[0]
+  assert.ok(section, 'Missing directory index in SKILL.md')
+  const listed = []
+  for (const [, directory, name, target] of section.matchAll(/^\| `([^`]+)` \| \[([^\]]+)\]\(([^)]+)\) \|/gm)) {
+    assert.equal(directory + name, target)
+    listed.push(target)
+  }
+  const files = readdirSync(root, { recursive: true })
+    .map(file => file.replaceAll('\\', '/'))
+    .filter(file => /^(reference|examples)\/.*\.md$/.test(file))
+  assert.deepEqual(listed.sort(), files.sort())
 })
 
 test('default examples use current file conventions, independent of legacy Golden inputs', () => {
@@ -144,6 +160,9 @@ function assertOrder(source, markers) {
 }
 
 test('page coordination stays visible and feature cleanup follows operations', () => {
+  assertOrder(block('reference/components/script-setup-best-practices.md', '## 模板引用'), [
+    'useTemplateRef<', 'function focus(', 'defineExpose(',
+  ])
   const page = block('examples/components/sfc-refactor.md', '## 重构后')
   assertOrder(page, [
     '= usePagination()', '= useProjectList(', 'const { selectedId, selectRow } = useSelection()', 'function onPageChange(',
@@ -159,39 +178,60 @@ test('page coordination stays visible and feature cleanup follows operations', (
   ])
 })
 
-test('application assembles public routes without eagerly loading private pages', async () => {
-  const layouts = 'examples/architecture/layouts.md'
-  const routes = codeBlock(layouts, '### src/modules/items/routes.ts')
-  const entry = codeBlock(layouts, '### src/modules/items/index.ts')
-  const app = codeBlock(layouts, '### src/app/router.ts')
+const layout = name => codeBlock('examples/architecture/layouts.md', '### src/' + name)
+const placement = name => codeBlock('examples/architecture/placement.md', '### src/pages/item-list/' + name)
+
+// Only the public entries are available to the app. A page is requested when
+// the transpiled dynamic import first reads its module from the fixture.
+function routeFixture() {
   const requested = []
-  const [item] = evaluate(routes.replace('import(', 'loadPage('), {
-    loadPage: async path => { requested.push(path) },
-  }, 'exports.itemsRoutes')
+  function routes(name, page) {
+    return evaluate(layout(`modules/${name}/routes.ts`), {}, 'exports', {
+      get [page]() {
+        requested.push(page)
+        return { default: {} }
+      },
+    })
+  }
+  const items = evaluate(layout('modules/items/index.ts'), {}, 'exports', {
+    './routes': routes('items', './pages/item-list/ItemListPage.vue'),
+    './api/items': evaluate(layout('modules/items/api/items.ts'), {}, 'exports'),
+  })
+  const preview = evaluate(layout('modules/preview/index.ts'), {}, 'exports', {
+    './routes': routes('preview', './pages/preview/PreviewPage.vue'),
+  })
+  const appRoutes = evaluate(layout('app/router.ts'), {}, 'exports.routes', {
+    '../modules/items': items, '../modules/preview': preview,
+  })
+  return { items, appRoutes, requested }
+}
+
+test('application assembles both public route tables without eagerly loading private pages', async () => {
+  const { appRoutes, requested } = routeFixture()
+  assert.deepEqual(appRoutes.map(route => route.path), ['/items', '/preview'])
   assert.deepEqual(requested, [])
-  await item.component()
-  assert.deepEqual(requested, ['./pages/item-list/ItemListPage.vue'])
-  assert.match(entry, /export \{ itemsRoutes \} from '\.\/routes'/)
-  assert.match(app, /from '\.\.\/modules\/items'/)
-  assert.doesNotMatch(entry + app, /\.vue|\/pages\//)
+  await appRoutes[1].component()
+  assert.deepEqual(requested, ['./pages/preview/PreviewPage.vue'])
+  await appRoutes[0].component()
+  assert.deepEqual(requested, ['./pages/preview/PreviewPage.vue', './pages/item-list/ItemListPage.vue'])
 })
 
 test('SSR previews use their own HTTP clients and route errors to the owning app', async () => {
-  const snippet = name => codeBlock('examples/architecture/layouts.md', '#### src/' + name)
-  const createHttpClient = evaluate(snippet('shared/services/createHttpClient.ts'), {}, 'exports.createHttpClient')
-  const httpKey = evaluate(snippet('shared/injectionKeys.ts'), {}, 'exports.httpKey')
-  const fetchItems = evaluate(snippet('modules/items/api/items.ts'), {}, 'exports.fetchItems')
-  const page = snippet('modules/preview/pages/preview/PreviewPage.vue')
-  assert.match(page, /from '@\/modules\/items'/)
-  const Preview = inlineComponent(page.replace(/^import .* from '@\/.*'$/gm, ''), { httpKey, fetchItems })
-  const startup = snippet('app/ 中的启动代码').replace(/^import .*$/gm, '')
+  const { items } = routeFixture()
+  const client = evaluate(layout('shared/services/createHttpClient.ts'), {}, 'exports')
+  const keys = evaluate(layout('shared/injectionKeys.ts'), {}, 'exports')
+  const Preview = inlineComponent(layout('modules/preview/pages/preview/PreviewPage.vue'), {
+    '@/modules/items': items, '@/shared/injectionKeys': keys,
+  })
   const errors = []
   function createApp(router, send) {
     const app = vue.createSSRApp(Preview)
-    evaluate(startup, {
-      app, router, send, createHttpClient, httpKey,
+    evaluate(layout('app/ 中的启动代码'), {
+      app, router, send,
       handleHttpError: (owner, status) => errors.push([owner, status]),
-    }, 'app')
+    }, 'app', {
+      '../shared/injectionKeys': keys, '../shared/services/createHttpClient': client,
+    })
     return app
   }
 
@@ -202,7 +242,7 @@ test('SSR previews use their own HTTP clients and route errors to the owning app
   ])
   const failed = createApp('failed', async () => new Response(null, { status: 403 }))
   const malformed = createApp('malformed', async () => Response.json([1]))
-  const load = app => fetchItems(app.runWithContext(() => vue.inject(httpKey)))
+  const load = app => items.fetchItems(app.runWithContext(() => vue.inject(keys.httpKey)))
   await assert.rejects(load(failed), /HTTP 403/)
   await assert.rejects(load(malformed), TypeError)
   assert.deepEqual(errors, [['failed', 403]])
@@ -272,9 +312,10 @@ test('parallel storage stays loading until success and failure both settle and s
   const first = deferred(), second = deferred(), third = deferred()
   const useStorage = exampleFunction('reference/composables/composable-design-patterns.md', '### 模式 4：异步资源', 'useLocalForage')
   const scope = vue.effectScope()
+  let writes = 0
   const storage = scope.run(() => useStorage({
     getItem: key => key === 'late' ? third.promise : first.promise,
-    setItem: () => second.promise,
+    setItem: () => { writes++; return second.promise },
   }))
   const get = storage.getItem('a'), set = storage.setItem('b', 2)
   const rejected = assert.rejects(set, /write failed/)
@@ -291,6 +332,9 @@ test('parallel storage stays loading until success and failure both settle and s
   assert.equal(storage.loading.value, false)
   third.resolve(3)
   assert.equal(await late, 3)
+  await assert.rejects(storage.getItem('again'), /disposed/)
+  await assert.rejects(storage.setItem('b', 4), /disposed/)
+  assert.equal(writes, 1)
   assert.equal(storage.loading.value, false)
 })
 
@@ -430,13 +474,13 @@ test('required named model matches initialized parent and propagates changes bot
 test('full refactored SFC requests once per mount, search, page and project change', async t => {
   const requests = []
   const script = block('examples/components/sfc-refactor.md', '## 重构后')
-    .replace("import { useUserStore } from '@/stores/useUserStore'", '')
-    .replace("import { fetchProjectList, type ProjectItem } from '@/api/projects'", '')
   const Child = component(script, '{ onSearch, onPageChange }', {
-    useUserStore: () => ({ permissions: [] }),
-    fetchProjectList: async params => {
-      requests.push(params)
-      return { list: [], total: 0 }
+    '@/stores/useUserStore': { useUserStore: () => ({ permissions: [] }) },
+    '@/api/projects': {
+      async fetchProjectList(params) {
+        requests.push(params)
+        return { list: [], total: 0 }
+      },
     },
   })
   const projectId = vue.ref('first'), child = vue.ref()
@@ -468,10 +512,10 @@ test('full 11-step SFC compiles, filters injected data and provides the matching
   ]
   assertOrder(source, markers)
   const catalogKey = Symbol(), countKey = Symbol()
-  const Picker = inlineComponent(source.replace(/^import .* from '@\/.*'$/gm, ''), {
-    catalogKey, countKey,
-    useFavoritesStore: () => ({ isFavorite: id => id === 'a' }),
-    useLabels: () => ({ searchLabel: 'Search' }),
+  const Picker = inlineComponent(source, {
+    '@/injectionKeys': { catalogKey, countKey },
+    '@/stores/useFavoritesStore': { useFavoritesStore: () => ({ isFavorite: id => id === 'a' }) },
+    '@/composables/useLabels': { useLabels: () => ({ searchLabel: 'Search' }) },
   })
   const Count = { setup() {
     const count = vue.inject(countKey)
@@ -532,13 +576,14 @@ test('version example matches the pinned compiler and runtime patch', () => {
 
 test('manual pagination uses the submitted keyword, resets page and guards stale results', async () => {
   const script = block('examples/composables/manual-trigger.md', '# 手动触发与状态归属')
-    .replace("import { fetchResults, type SearchResult } from '@/api/results'", '')
   const requests = []
   const Child = component(script, '{ keyword, page, search, loadPage, totalItems, searchResults, isSearching, error }', {
-    fetchResults(params, { signal }) {
-      const task = { ...deferred(), params, signal }
-      requests.push(task)
-      return task.promise
+    '@/api/results': {
+      fetchResults(params, { signal }) {
+        const task = { ...deferred(), params, signal }
+        requests.push(task)
+        return task.promise
+      },
     },
   })
   const app = renderer.createApp(Child)
@@ -733,7 +778,7 @@ test('network example reads the browser on mount and removes listeners on unmoun
 })
 
 test('extracting a composable shares its implementation but preserves per-call state', () => {
-  const source = block('examples/architecture/placement.md', '# 相同职责')
+  const source = placement('composables/useSelection.ts')
   const { useSelection } = evaluate(source, {}, 'exports')
   const first = useSelection()
   const second = useSelection()
@@ -744,10 +789,53 @@ test('extracting a composable shares its implementation but preserves per-call s
   assert.equal(first.selectedId.value, 'a')
 })
 
+test('two options share one selection per page and emit one action per click', async t => {
+  const { useSelection } = evaluate(placement('composables/useSelection.ts'), {}, 'exports')
+  const ItemChoice = inlineComponent(placement('components/ItemChoice.vue'))
+  const actions = []
+  let owners = 0
+  const Page = inlineComponent(placement('ItemListPage.vue'), {
+    './components/ItemChoice.vue': { default: ItemChoice },
+    './composables/useSelection': {
+      useSelection() {
+        owners++
+        const { selectedId, select } = useSelection()
+        return { selectedId, select(id) { actions.push(id); select(id) } }
+      },
+    },
+  })
+  const buttons = []
+  const app = vue.createRenderer({
+    ...host,
+    createElement(tag) {
+      const element = {}
+      if (tag === 'button') buttons.push(element)
+      return element
+    },
+    patchProp(element, name, _previous, next) { element[name] = next },
+  }).createApp({ render: () => vue.h('main', [vue.h(Page), vue.h(Page)]) })
+  app.mount({})
+  t.after(() => app.unmount())
+  const pressed = () => buttons.map(button => button['aria-pressed'])
+  assert.equal(owners, 2)
+  assert.deepEqual(pressed(), [false, false, false, false])
+  buttons[0].onClick()
+  await vue.nextTick()
+  assert.deepEqual(pressed(), [true, false, false, false])
+  buttons[1].onClick()
+  await vue.nextTick()
+  assert.deepEqual(pressed(), [false, true, false, false])
+  assert.deepEqual(actions, ['a', 'b'])
+})
+
+function draftFixture(original = { name: 'Alpha' }) {
+  const useDraft = exampleFunction('examples/composables/draft.md', '# 编辑草稿与保存中的变更', 'useDraft')
+  return useDraft(original, (a, b) => a.name === b.name, v => ({ ...v }))
+}
+
 test('draft state isolates edits, derives dirtiness, deduplicates submits and preserves input on failure', async () => {
-  const useDraft = exampleFunction('reference/state/state-ownership.md', '## 表单草稿、脏状态与提交', 'useDraft')
   const original = { name: 'Alpha' }
-  const form = useDraft(original, (a, b) => a.name === b.name, v => ({ ...v }))
+  const form = draftFixture(original)
   assert.equal(form.isDirty.value, false)
   form.draft.value.name = 'Beta'
   assert.equal(original.name, 'Alpha')
@@ -762,7 +850,7 @@ test('draft state isolates edits, derives dirtiness, deduplicates submits and pr
     assert.deepEqual(value, { name: 'Gamma' })
     return firstSave.promise
   })
-  await form.submit(async () => { calls++ })
+  assert.equal(await form.submit(async () => { calls++ }), false)
   assert.equal(calls, 1)
   assert.equal(form.submitting.value, true)
   firstSave.reject(new Error('network'))
@@ -770,12 +858,53 @@ test('draft state isolates edits, derives dirtiness, deduplicates submits and pr
   assert.equal(form.submitting.value, false)
   assert.equal(form.draft.value.name, 'Gamma')
   assert.equal(form.isDirty.value, true)
-  await form.submit(async value => ({ name: value.name.trim() + '!' }))
+  assert.equal(await form.submit(async value => ({ name: value.name.trim() + '!' })), true)
   assert.equal(form.draft.value.name, 'Gamma!')
   assert.equal(form.isDirty.value, false)
   form.reset({ name: 'NextRecord' })
   assert.equal(form.draft.value.name, 'NextRecord')
   assert.equal(form.isDirty.value, false)
+})
+
+test('saving advances the baseline to the accepted snapshot and preserves later edits', async () => {
+  for (const saved of [undefined, { name: 'Normalized' }]) {
+    const form = draftFixture()
+    form.draft.value.name = 'Submitted'
+    const request = deferred()
+    const pending = form.submit(() => request.promise)
+    form.draft.value.name = 'Still editing'
+    request.resolve(saved)
+    assert.equal(await pending, true)
+    assert.equal(form.draft.value.name, 'Still editing')
+    assert.equal(form.isDirty.value, true)
+    form.reset()
+    assert.equal(form.draft.value.name, saved?.name ?? 'Submitted')
+    assert.equal(form.isDirty.value, false)
+  }
+})
+
+test('a stale save cannot overwrite a new record, release its lock or report success after disposal', async () => {
+  for (const fail of [false, true]) {
+    const scope = vue.effectScope()
+    const form = scope.run(() => draftFixture())
+    const first = deferred(), second = deferred()
+    const old = form.submit(() => first.promise)
+    form.reset({ name: 'New record' })
+    form.draft.value.name = 'Edited'
+    const next = form.submit(() => second.promise)
+    if (fail) first.reject(new Error('Old record failed'))
+    else first.resolve({ name: 'Old record saved' })
+    assert.equal(await old, false)
+    assert.equal(form.submitting.value, true)
+    assert.equal(form.draft.value.name, 'Edited')
+    assert.equal(form.isDirty.value, true)
+    scope.stop()
+    second.resolve({ name: 'Too late' })
+    assert.equal(await next, false)
+    assert.equal(form.submitting.value, false)
+    assert.equal(form.draft.value.name, 'Edited')
+    assert.equal(await form.submit(() => assert.fail('Unexpected save after disposal')), false)
+  }
 })
 
 test('vue-tsc checks the SFC examples and explicit undefined in a consuming template', t => {
@@ -795,7 +924,6 @@ test('vue-tsc checks the SFC examples and explicit undefined in a consuming temp
     include: ['**/*.vue', '**/*.ts'],
   }))
   for (const [name, file, heading] of [
-    ['useSelection.ts', 'examples/architecture/placement.md', '# 相同职责'],
     ['useCollection.ts', 'examples/composables/collection.md', '# 外部状态与操作'],
     ['Picker.vue', 'examples/components/sfc-order.md', '# 11 步顺序示例'],
     ['SimpleCounter.vue', 'examples/components/sfc-order.md', '## 简单组件对照'],
@@ -805,7 +933,8 @@ test('vue-tsc checks the SFC examples and explicit undefined in a consuming temp
     ['Search.vue', 'examples/composables/manual-trigger.md', '# 手动触发与状态归属'],
     ['useSuggestion.ts', 'examples/composables/task-lifetime.md', '# 异步任务失效'],
     ['useRoom.ts', 'reference/reactivity/watchers-and-lifecycle.md', '## 哪个生命周期拥有资源'],
-    ['useDraft.ts', 'reference/state/state-ownership.md', '## 表单草稿、脏状态与提交'],
+    ['pages/item-edit/composables/useDraft.ts', 'examples/composables/draft.md', '# 编辑草稿与保存中的变更'],
+    ['useLocalForage.ts', 'reference/composables/composable-design-patterns.md', '### 模式 4：异步资源'],
     ['watch.ts', 'reference/engineering/version-compatibility.md', '### 多源监听与同步重入'],
     ['identity.ts', 'reference/reactivity/reactivity-performance.md', '### 使用上一次结果'],
   ]) write(name, codeBlock(file, heading))
@@ -849,25 +978,25 @@ test('vue-tsc checks the SFC examples and explicit undefined in a consuming temp
       opts: { signal: AbortSignal }
     ): Promise<{ list: SearchResult[], total: number }>
   `)
-  const layouts = 'examples/architecture/layouts.md'
-  for (const file of ['modules/items/routes.ts', 'modules/items/index.ts', 'app/router.ts']) {
-    write(file, codeBlock(layouts, '### src/' + file))
+  for (const file of ['ItemListPage.vue', 'components/ItemChoice.vue', 'composables/useSelection.ts']) {
+    write('pages/item-list/' + file, placement(file))
   }
   for (const file of [
+    'modules/items/routes.ts', 'modules/items/index.ts', 'app/router.ts',
+    'modules/preview/routes.ts', 'modules/preview/index.ts',
     'shared/services/createHttpClient.ts', 'shared/injectionKeys.ts',
     'modules/items/api/items.ts', 'modules/preview/pages/preview/PreviewPage.vue',
   ]) {
-    write(file, codeBlock(layouts, '#### src/' + file))
+    write(file, layout(file))
   }
   write('app/main.ts', `
     import type { App } from 'vue'
     declare const app: App, router: object
     declare function send(path: string): Promise<Response>
     declare function handleHttpError(router: object, status: number): void
-    ${codeBlock(layouts, '#### src/app/ 中的启动代码')}
+    ${layout('app/ 中的启动代码')}
   `)
   write('modules/items/pages/item-list/ItemListPage.vue', '<template><main /></template>')
-  write('modules/preview/index.ts', 'export const previewRoutes = []')
   write('Consumer.vue', `
     <script setup lang="ts">
     import { ref } from 'vue'

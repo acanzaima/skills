@@ -30,7 +30,7 @@ src/
 
 ## 多模块应用
 
-应用收集两个模块的路由。预览模块另需使用列表模块拥有的查询。共享请求客户端通过装配时传入的回调访问当前应用能力。
+应用收集两个模块的路由。预览模块另需使用列表模块拥有的查询。两个模块已共用同一请求客户端。项目的 `@` 指向 `src/`，模块内用相对路径，模块间用别名。
 
 ```text
 src/
@@ -47,7 +47,6 @@ src/
     └── preview/
         ├── index.ts
         ├── routes.ts
-        ├── api/previews.ts
         └── pages/preview/PreviewPage.vue
 ```
 
@@ -66,6 +65,20 @@ export { itemsRoutes } from './routes'
 export { fetchItems } from './api/items'
 ```
 
+### src/modules/preview/routes.ts
+
+```ts
+export const previewRoutes = [
+  { path: '/preview', component: () => import('./pages/preview/PreviewPage.vue') },
+]
+```
+
+### src/modules/preview/index.ts
+
+```ts
+export { previewRoutes } from './routes'
+```
+
 ### src/app/router.ts
 
 ```ts
@@ -75,7 +88,9 @@ import { previewRoutes } from '../modules/preview'
 export const routes = [...itemsRoutes, ...previewRoutes]
 ```
 
-`preview` 从 `items` 入口取得 `fetchItems`，不深链 `items/api/items`。`items` 内部直接引用实现。避免应用越过入口直接加载页面，也不要从 `index.ts` 静态导出页面。若旧根还在 `src/`，新增 `preview` 时保留原文件和原路由，按需从 `src/public.ts` 公开旧查询。已有公开入口时沿用。
+评审 `/preview` 时，先从 `app/router.ts` 到 `modules/preview/index.ts`，再从 `routes.ts` 的动态导入找到 `PreviewPage.vue`。页面第 5 步取客户端，第 8 步调用 `fetchItems`。沿 `@/modules/items` 的具名导出找到 `api/items.ts`。应用启动时只需组装路由，避免从任一入口静态导出页面。
+
+如果在单模块项目中首次加入 `preview`，保留旧页面和路由。`src/public.ts` 用 `export { fetchItems } from './api/items'` 公开原查询，预览页改从 `@/public` 导入。仅为新增模块创建 `modules/preview/`。已有公开入口时沿用。
 
 ### 请求客户端
 
@@ -137,7 +152,7 @@ export async function fetchItems(http: HttpClient): Promise<string[]> {
 
 #### src/modules/preview/pages/preview/PreviewPage.vue
 
-假设 `@` 指向 `src/`，宿主已支持异步 setup。示例只展示服务端读取，实际加载和水合沿用宿主机制，避免客户端重复请求。
+假设宿主已支持异步 setup。示例只展示服务端读取，实际加载和水合沿用宿主机制，避免客户端重复请求。
 
 ```vue
 <script setup lang="ts">

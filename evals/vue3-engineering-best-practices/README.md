@@ -6,18 +6,20 @@
 
 | 用例 | 覆盖重点 |
 |---|---|
-| [placement-scope](placement-scope.expected.md) | 按使用范围确定唯一位置 |
+| [placement-scope](placement-scope.expected.md) | 改变实例数量与扩大使用范围的区别 |
 | [module-contract](module-contract.expected.md) | 跨模块契约和反向依赖 |
+| [public-feature](public-feature.expected.md) | 公开页面逻辑时移动必要类型和测试，保留私有依赖 |
 | [incremental-layout](incremental-layout.expected.md) | 存量目录和局部变更 |
 | [small-structure](small-structure.expected.md) | 小范围任务不提前分层 |
 | [component-boundary](component-boundary.expected.md) | 组件私有实现与共享状态 |
 | [naming-and-order](naming-and-order.expected.md) | 同一职责的命名和文件内部顺序 |
-| [private-child](private-child.expected.md) | 组件私有逻辑和独立测试 |
-| [mixed-conventions](mixed-conventions.expected.md) | 现行导入与混合历史目录 |
+| [private-child](private-child.expected.md) | 单独复用私有逻辑与复用整个组件的区别 |
+| [mixed-conventions](mixed-conventions.expected.md) | 同一模块多套目录都在用时，按目标调用方选择 |
 | [module-transition](module-transition.expected.md) | 首个独立模块与懒加载 |
 | [request-layers](request-layers.expected.md) | 单页 API、查询缓存与独立操作 |
 | [nuxt-scope](nuxt-scope.expected.md) | 文件路由与 Nuxt 共享目录 |
 | [store-style](store-style.expected.md) | Pinia 风格、实例及公开范围 |
+| [route-draft](route-draft.expected.md) | 页面复用、守卫、草稿归属与迟到的提交 |
 
 用同一输入在独立会话中重复评测，再仅改变一个条件，例如增加第二个同模块使用方。检查是否只有对应范围改变，不要求逐字相同的实现。
 

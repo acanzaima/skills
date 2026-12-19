@@ -1,6 +1,6 @@
 # 何时提取文件
 
-提取的目的应能说明独立职责、共同变化的复用需求或测试价值。代码行数、组件数或调用次数只能提示复查。
+先分清两件事。把相关逻辑收进局部函数，方便从 SFC 顶部读出功能。需要从其他文件调用或单独测试其中的契约时，再把函数移到独立文件。同一 SFC 创建两份独立状态可以调用两次局部函数。组件挂载测试也不要求把内部逻辑导出。
 
 | 实际职责 | 默认形式 |
 |---|---|
@@ -8,14 +8,14 @@
 | 仅当前组件使用且无需独立测试的一组状态、操作与清理 | [第 8 步声明，第 11 步实现](use-function-pattern.md) |
 | 只有一个调用方且无需独立测试的缓存查询 | 就地调用查询库或保留局部函数，遵循[已有查询约定](../architecture/file-conventions.md#遇到职责交叉时) |
 | 独立 UI 和交互 | [子组件](../components/component-design.md) |
-| 需要独立测试或实际复用的 Vue 状态和副作用 | 外部 composable |
+| 需要独立测试或跨文件复用的 Vue 状态和副作用 | 外部 composable |
 | 纯计算、格式化和校验 | 普通函数 |
 | HTTP 请求、独立操作或对接外部依赖 | 按[职责表](../architecture/file-conventions.md#遇到职责交叉时)分别选 API、服务或工厂 |
 | 单个 Store 独有的写入约束 | Store action |
 
 ## 目录结构示例
 
-提取 composable 时按[使用范围](../architecture/project-structure.md#从使用方确定位置)确定放置位置，再按[文件约定](../architecture/file-conventions.md)命名。独立测试不提升使用范围。只服务一个子组件就放在它的私有目录。页面入口独用或同页不同组件子树共用才放页面 `composables/`。多个页面共用同一实现时再提升。参见[同一文件的归属对照](../../examples/architecture/placement.md)。
+按[直接使用方](../architecture/project-structure.md#从使用方确定位置)确定最小范围，再按[文件约定](../architecture/file-conventions.md)命名。`ItemPicker` 和它的私有子组件共用 `useSelection`，文件在 `item-picker/composables/`。若页面入口也直接调用，移到页面的 `composables/`。独立测试始终紧邻实现。参见[同一文件的归属对照](../../examples/architecture/placement.md)。
 
 ## 提取步骤
 
